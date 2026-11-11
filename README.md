@@ -9,12 +9,23 @@ and send it to a locally running Anki via
 
 ## Card kinds
 
-| Kind | Trigger | Default note type | Example |
+All cards go to **one single deck** (default: `Language Learning`, change it
+in the settings). Card type and language are expressed as **tags** —
+`type:…` (one per card type) and `lang:…` (one per language) — so you can
+filter everything in Anki’s browser instead of juggling decks.
+
+| Kind / tag | Trigger | Default note type | Example |
 |---|---|---|---|
-| **Word → meaning(s)** | definition buttons on Cambridge | `Basic` | *happy → feeling pleasure / willing to do something* |
-| **Word → synonym(s)** | synonym & antonym buttons on Thesaurus.com | `Basic` | *happy → cheerful, content (sad)* |
-| **Word → translation(s)** | translation buttons on Linguee | `Basic (and reversed card)` | *hello → hola, buenos días* (both directions) |
-| **Example → cloze** | example-sentence buttons on any site | `Cloze` | *She said {{c1::hello}} and smiled at me.* |
+| `type:meaning` | definition buttons on Cambridge | `Basic` | *happy → feeling pleasure / willing to do something* |
+| `type:synonym` | synonym & antonym buttons on Thesaurus.com | `Basic` | *happy → cheerful, content (sad)* |
+| `type:translation` | translation buttons on Linguee | `Basic (and reversed card)` | *hello → hola, buenos días* (both directions) |
+| `type:cloze` | example-sentence buttons on any site | `Cloze` | *She said {{c1::hello}} and smiled at me.* |
+| `type:word` | selection → “Word card” on any site | `Basic` | front-only card to fill in later |
+
+Language tags are detected per site: Linguee from the URL pair
+(`/english-spanish/…` → `lang:en` + `lang:es`), Cambridge from the dictionary
+path (`/dictionary/english-spanish/…` → `lang:en` + `lang:es`), Thesaurus.com
+is always `lang:en`.
 
 Extra touches:
 
@@ -25,7 +36,8 @@ Extra touches:
 - pronunciation (IPA) and part of speech on card fronts, when the site has them
 - subject/register labels from Linguee (e.g. *(colloquial)*, *(law)*) kept on the card
 - double-click any staged item in the tray to edit it before sending
-- auto tags: site name, card kind, language pair (`lqa:en-es`), plus your own tags
+- auto tags: one per card type (`type:translation`, …), one per language
+  (`lang:en`, `lang:es`, …), optional site tag, plus your own tags
 - quick mode (settings): add instantly on button click, no tray
 - works on **any website** in selection mode: select text → floating toolbar
   or right-click → *“Add … to Anki”* (cloze from the surrounding sentence, or
@@ -100,10 +112,12 @@ Open the popup (toolbar icon) for a quick status check and site toggles, or
 **Settings…** for:
 
 - AnkiConnect URL + connection test
-- deck & note type per card kind (with autocomplete loaded from your Anki)
-- quick mode, duplicate handling, IPA on fronts, automatic tags, custom tags
+- the single deck every card goes to
+- note type per card kind (with autocomplete loaded from your Anki)
+- quick mode, duplicate handling, IPA on fronts, type/language/site tags,
+  custom tags
 
-Decks are created on demand; note types must exist in Anki (`Basic`,
+The deck is created on demand; note types must exist in Anki (`Basic`,
 `Basic (and reversed card)` and `Cloze` ship with every collection — using
 the reversed type for translations gives you *word → translation* **and**
 *translation → word* cards automatically).

@@ -216,7 +216,10 @@
       return;
     }
     lastScanMeta = { word: info.word || '', langs: info.langs || null };
-    (info.results || []).forEach(decorate);
+    (info.results || []).forEach((r) => {
+      if (!r.langs) r.langs = info.langs || null;
+      decorate(r);
+    });
     renderTray();
   }
 
@@ -411,11 +414,18 @@
       .filter(Boolean);
   }
 
-  function noteTags(item, category) {
+  /**
+   * Tags for a note: user tags + type:<kind> + lang:<code> per language +
+   * optional site tag. One tag per card type, one tag per language.
+   */
+  function noteTags(typeTag, item) {
     const tags = [...settingsTags()];
+    if (SETTINGS.typeTags && typeTag) tags.push('type:' + typeTag);
+    const langs = (item && item.langs) || lastScanMeta.langs;
+    if (SETTINGS.langTags && langs && Array.isArray(langs.codes)) {
+      langs.codes.forEach((c) => tags.push('lang:' + c));
+    }
     if (SETTINGS.siteTags && adapter) tags.push(adapter.id);
-    if (SETTINGS.siteTags && category) tags.push('lqa:' + category);
-    if (item && item.langs && item.langs.tag) tags.push('lqa:' + item.langs.tag);
     return [...new Set(tags)];
   }
 
@@ -449,8 +459,8 @@
     return (window.LQA_KIND_TO_CATEGORY || {})[kind] || 'meaning';
   }
 
-  function deckFor(category) {
-    return (SETTINGS.decks || {})[category] || (SETTINGS.decks || {}).meaning || 'Default';
+  function deckFor() {
+    return (SETTINGS.deck || '').trim() || 'Default';
   }
 
   function modelFor(category) {
@@ -462,6 +472,7 @@
     const notes = [];
     const groupKinds = ['meaning', 'synonym', 'antonym', 'translation'];
     const groups = new Map(); // kind -> { item, list: [] }
+    const deck = deckFor();
 
     for (const item of items) {
       if (item.kind === 'example' || item.kind === 'cloze') {
@@ -472,22 +483,21 @@
         if (item.extra) extraBits.push(escapeHtml(truncate(item.extra, 300)));
         notes.push({
           kind: 'cloze',
-          deck: deckFor(category),
+          deck,
           model: modelFor(category),
           text: item.text,
           extra: extraBits.join('<br>'),
-          tags: noteTags(item, category),
+          tags: noteTags(category, item),
           label: (item.word ? item.word + ': ' : '') + truncate(item.text, 50)
         });
       } else if (item.kind === 'word') {
-        const category = 'meaning';
         notes.push({
-          kind: 'meaning',
-          deck: deckFor(category),
-          model: modelFor(category),
+          kind: 'word',
+          deck,
+          model: modelFor('meaning'),
           front: frontHtml(item.text, item.pos || '', item.ipa || ''),
           back: '',
-          tags: noteTags(item, category),
+          tags: noteTags('word', item),
           label: truncate(item.text, 50)
         });
       } else if (groupKinds.includes(item.kind)) {
@@ -506,11 +516,11 @@
       }
       notes.push({
         kind: category,
-        deck: deckFor(category),
+        deck,
         model: modelFor(category),
         front: frontHtml(word, base.pos, base.ipa),
         back,
-        tags: noteTags(base, category),
+        tags: noteTags(category, base),
         label: word + ' → ' + group.list.map((i) => truncate(i.text, 20)).join(', ')
       });
     }

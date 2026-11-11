@@ -41,14 +41,19 @@
       </div>
     </section>
 
-    <!-- Card types -------------------------------------------------- -->
+    <!-- Cards -------------------------------------------------------- -->
     <section>
-      <h2>Card types</h2>
+      <h2>Cards</h2>
       <p class="hint">
-        Each kind of lookup goes to its own deck and note type. Decks are
-        created automatically; note types must already exist in Anki (Basic,
+        All cards go to a single deck; card type and language are expressed
+        as tags (<code>type:…</code>, <code>lang:…</code>) so you can filter
+        in the Anki browser. Note types must already exist in Anki (Basic,
         “Basic (and reversed card)” and Cloze ship with every collection).
       </p>
+      <div class="row">
+        <label for="deck">Deck</label>
+        <input type="text" id="deck" list="deckList" spellcheck="false" placeholder="Language Learning">
+      </div>
       <div id="cardTypes"></div>
       <div class="row">
         <button id="loadAnkiBtn" class="secondary" type="button">Load decks &amp; note types from Anki</button>
@@ -65,8 +70,12 @@
           Allow duplicate cards</label>
         <label><input type="checkbox" id="includePronunciation">
           Include pronunciation (IPA) on card fronts, when available</label>
+        <label><input type="checkbox" id="typeTags">
+          Tag each note with its card type (<code>type:translation</code>, <code>type:cloze</code>, …)</label>
+        <label><input type="checkbox" id="langTags">
+          Tag each note with its language(s) (<code>lang:en</code>, <code>lang:es</code>, …)</label>
         <label><input type="checkbox" id="siteTags">
-          Tag notes with the site and card kind (e.g. <code>linguee</code>, <code>lqa:translation</code>)</label>
+          Also tag notes with the source site (<code>linguee</code>, <code>cambridge</code>, …)</label>
       </div>
       <div class="row">
         <label for="tags">Extra tags <small>(comma separated)</small></label>

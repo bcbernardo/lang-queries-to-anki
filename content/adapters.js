@@ -31,7 +31,7 @@
   /* Linguee                                                           */
   /* ---------------------------------------------------------------- */
 
-  const LINGUEE_LANGS = {
+  const LANG_CODES = {
     english: 'en', german: 'de', spanish: 'es', french: 'fr', italian: 'it',
     dutch: 'nl', polish: 'pl', portuguese: 'pt', russian: 'ru', japanese: 'ja',
     chinese: 'zh', slovenian: 'sl', swedish: 'sv', danish: 'da', slovak: 'sk',
@@ -39,14 +39,49 @@
     bulgarian: 'bg', finnish: 'fi', estonian: 'et', latvian: 'lv', lithuanian: 'lt'
   };
 
+  /** Language code for a (possibly hyphenated) language name, or null. */
+  function langCode(name) {
+    const n = String(name || '').toLowerCase();
+    if (!n) return null;
+    if (LANG_CODES[n]) return LANG_CODES[n];
+    const parts = n.split('-');
+    for (let i = parts.length; i >= 1; i--) {
+      const cand = parts.slice(0, i).join('-');
+      if (LANG_CODES[cand]) return LANG_CODES[cand];
+    }
+    return null;
+  }
+
+  /** Split a hyphenated dictionary path segment into language names,
+      e.g. "english-chinese-simplified" → ["english", "chinese-simplified"]. */
+  function splitLangNames(str) {
+    const out = [];
+    let rest = String(str || '').toLowerCase();
+    while (rest) {
+      const parts = rest.split('-');
+      let matched = null;
+      for (let i = parts.length; i >= 1; i--) {
+        const cand = parts.slice(0, i).join('-');
+        if (LANG_CODES[cand]) { matched = cand; break; }
+      }
+      if (!matched) break;
+      out.push(matched);
+      rest = rest.slice(matched.length).replace(/^-+/, '');
+    }
+    return out;
+  }
+
+  function langsInfo(names) {
+    const clean = [...new Set(names.filter(Boolean))];
+    const codes = [...new Set(clean.map(langCode).filter(Boolean))];
+    return { codes, names: clean, label: clean.join(' → ') };
+  }
+
   function lingueeLangs(doc) {
     // e.g. pathname "/english-spanish/search" or "/portuguese-english/search"
     const m = (doc.location.pathname || '').match(/^\/([a-z]+)-([a-z]+)\//i);
     if (!m) return null;
-    const a = m[1].toLowerCase();
-    const b = m[2].toLowerCase();
-    if (!(a in LINGUEE_LANGS) || !(b in LINGUEE_LANGS)) return null;
-    return { src: a, dst: b, tag: `${LINGUEE_LANGS[a]}-${LINGUEE_LANGS[b]}`, label: `${a} → ${b}` };
+    return langsInfo([m[1], m[2]]);
   }
 
   const linguee = {
@@ -167,6 +202,7 @@
 
     scan(doc, h) {
       const results = [];
+      const langs = langsInfo(['english']); // Thesaurus.com is English-only
       const h1 = doc.querySelector('h1');
       const headword = h1 ? thesaurusHeadword(h1) : '';
       const seen = new Set();
@@ -217,7 +253,7 @@
         results.push({ kind: 'example', text: clozeText, extra: '', tags: [], word: headword, anchor: li });
       });
 
-      return { word: headword, results };
+      return { word: headword, langs, results };
     }
   };
 
@@ -234,6 +270,10 @@
 
     scan(doc, h) {
       const results = [];
+      // e.g. /dictionary/english/word, /us/dictionary/english-spanish/word
+      const seg = (doc.location.pathname.match(/\/dictionary\/([a-z][a-z-]*)\//i) || [])[1];
+      const langNames = seg ? splitLangNames(seg) : [];
+      const langs = langNames.length ? langsInfo(langNames) : langsInfo(['english']);
       const pageWord =
         ((doc.querySelector('.dhw, .hw') || {}).textContent || '').trim() ||
         ((doc.querySelector('h2 .hw, h1 .hw') || {}).textContent || '').trim();
@@ -310,7 +350,7 @@
         blocks.forEach((b) => handleDef(b.defEl, null));
       }
 
-      return { word: pageWord, results };
+      return { word: pageWord, langs, results };
     }
   };
 

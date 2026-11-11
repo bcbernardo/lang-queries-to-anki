@@ -14,35 +14,33 @@
   ];
 
   const LQA_KINDS = {
-    meaning: { label: 'Word → meaning(s)', deck: 'Language Learning::Meanings', model: 'Basic' },
-    synonym: { label: 'Word → synonym(s)', deck: 'Language Learning::Synonyms', model: 'Basic' },
-    cloze:   { label: 'Example → cloze',    deck: 'Language Learning::Examples (Cloze)', model: 'Cloze' },
-    translation: { label: 'Word → translation(s)', deck: 'Language Learning::Translations', model: 'Basic (and reversed card)' }
+    meaning: { label: 'Word → meaning(s)' },
+    synonym: { label: 'Word → synonym(s)' },
+    cloze: { label: 'Example → cloze' },
+    translation: { label: 'Word → translation(s)' }
   };
 
   const LQA_DEFAULT_SETTINGS = {
     ankiConnectUrl: 'http://127.0.0.1:8765',
     enabledSites: { linguee: true, thesaurus: true, cambridge: true },
-    decks: {
-      meaning: LQA_KINDS.meaning.deck,
-      synonym: LQA_KINDS.synonym.deck,
-      cloze: LQA_KINDS.cloze.deck,
-      translation: LQA_KINDS.translation.deck
-    },
+    // all cards go to a single deck; card type & language are tags
+    deck: 'Language Learning',
     noteTypes: {
-      meaning: LQA_KINDS.meaning.model,
-      synonym: LQA_KINDS.synonym.model,
-      cloze: LQA_KINDS.cloze.model,
-      translation: LQA_KINDS.translation.model
+      meaning: 'Basic',
+      synonym: 'Basic',
+      cloze: 'Cloze',
+      translation: 'Basic (and reversed card)'
     },
     tags: 'lang-queries',
     allowDuplicates: false,
     immediateAdd: false,
     includePronunciation: true,
-    siteTags: true
+    typeTags: true,   // type:meaning | type:synonym | type:cloze | type:translation | type:word
+    langTags: true,   // lang:en, lang:es, … (site-dependent)
+    siteTags: false   // linguee | thesaurus | cambridge
   };
 
-  /** Map an item kind to the card category it belongs to. */
+  /** Map an item kind to the card category it belongs to (model + tag). */
   const LQA_KIND_TO_CATEGORY = {
     meaning: 'meaning',
     word: 'meaning',

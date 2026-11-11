@@ -50,7 +50,8 @@ const lingueeHtml = `
 {
   const { info } = run('linguee', lingueeHtml, 'https://www.linguee.com/english-spanish/search?query=hello');
   assert(info.word === 'hello', 'linguee: word from #queryinput');
-  assert(!!info.langs && info.langs.tag === 'en-es', 'linguee: lang pair en-es');
+  assert(!!info.langs && info.langs.codes.join(',') === 'en,es', 'linguee: languages en+es');
+  assert(info.langs.label === 'english → spanish', 'linguee: label for card footer');
   const translations = info.results.filter(r => r.kind === 'translation');
   assert(translations.length === 3, `linguee: 3 unique translations (got ${translations.length})`);
   assert(translations.every(t => !t.anchor.closest('.lemma_desc')), 'linguee: lemma header not picked as translation');
@@ -88,6 +89,7 @@ const thesaurusHtml = `
 {
   const { info } = run('thesaurus', thesaurusHtml, 'https://www.thesaurus.com/browse/happy');
   assert(info.word === 'happy', 'thesaurus: headword from h1');
+  assert(info.langs && info.langs.codes.join(',') === 'en', 'thesaurus: english-only → lang:en');
   const syn = info.results.filter(r => r.kind === 'synonym');
   assert(syn.length === 3, `thesaurus: 3 synonyms (got ${syn.length})`);
   assert(syn.every(s => !s.text.includes('Thesaurus')), 'thesaurus: h1 junk not picked');
@@ -124,6 +126,7 @@ const cambridgeHtml = `
 {
   const { info } = run('cambridge', cambridgeHtml, 'https://dictionary.cambridge.org/dictionary/english/happy');
   assert(info.word === 'happy', 'cambridge: page word');
+  assert(info.langs && info.langs.codes.join(',') === 'en', 'cambridge: english dictionary → lang:en');
   const meanings = info.results.filter(r => r.kind === 'meaning');
   assert(meanings.length === 2, `cambridge: 2 definitions (got ${meanings.length})`);
   assert(meanings.every(m => m.word === 'happy' && m.pos === 'adjective' && m.ipa === 'ˈhæp.i'), 'cambridge: pos+ipa captured');
@@ -132,6 +135,14 @@ const cambridgeHtml = `
   const e1 = ex.find(e => e.text.includes('essay'));
   assert(e1.text.includes('{{c1::happy}}'), 'cambridge: example clozed via stem: ' + e1.text);
   assert(e1.extra.includes('pleasure'), 'cambridge: definition attached to example');
+}
+
+// bilingual Cambridge dictionary page: /dictionary/english-spanish/
+{
+  const dom2 = new JSDOM(cambridgeHtml, { url: 'https://dictionary.cambridge.org/es/dictionary/english-spanish/happy' });
+  const a2 = ADAPTERS.find(a => a.matches(dom2.window.location));
+  const info2 = a2.scan(dom2.window.document, HELPERS);
+  assert(info2.langs.codes.join(',') === 'en,es', 'cambridge bilingual: en+es from URL path');
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

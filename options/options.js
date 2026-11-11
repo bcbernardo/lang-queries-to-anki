@@ -31,12 +31,14 @@ async function save() {
   settings.allowDuplicates = $('#allowDuplicates').checked;
   settings.immediateAdd = $('#immediateAdd').checked;
   settings.includePronunciation = $('#includePronunciation').checked;
+  settings.typeTags = $('#typeTags').checked;
+  settings.langTags = $('#langTags').checked;
   settings.siteTags = $('#siteTags').checked;
+  settings.deck = $('#deck').value.trim() || LQA_DEFAULT_SETTINGS.deck;
   LQA_SITES.forEach((site) => {
     settings.enabledSites[site.id] = $('#site-' + site.id).checked;
   });
   KIND_ORDER.forEach((kind) => {
-    settings.decks[kind] = $('#deck-' + kind).value.trim() || LQA_DEFAULT_SETTINGS.decks[kind];
     settings.noteTypes[kind] = $('#model-' + kind).value.trim() || LQA_DEFAULT_SETTINGS.noteTypes[kind];
   });
   await chrome.storage.sync.set(settings);
@@ -55,7 +57,10 @@ function render() {
   $('#allowDuplicates').checked = !!settings.allowDuplicates;
   $('#immediateAdd').checked = !!settings.immediateAdd;
   $('#includePronunciation').checked = !!settings.includePronunciation;
+  $('#typeTags').checked = !!settings.typeTags;
+  $('#langTags').checked = !!settings.langTags;
   $('#siteTags').checked = !!settings.siteTags;
+  $('#deck').value = settings.deck;
 
   const sites = $('#siteToggles');
   sites.innerHTML = '';
@@ -78,10 +83,6 @@ function render() {
     block.innerHTML = `
       <h3>${LQA_KINDS[kind].label}</h3>
       <p class="hint">${KIND_DESC[kind]}</p>
-      <div class="row">
-        <label for="deck-${kind}">Deck</label>
-        <input type="text" id="deck-${kind}" list="deckList" value="${escapeAttr(settings.decks[kind])}" spellcheck="false">
-      </div>
       <div class="row">
         <label for="model-${kind}">Note type</label>
         <input type="text" id="model-${kind}" list="modelList" value="${escapeAttr(settings.noteTypes[kind])}" spellcheck="false">
