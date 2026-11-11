@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Language Queries → Anki — Settings</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <main class="wrap">
+    <h1>Language Queries → Anki</h1>
+    <p class="lead">
+      Turn dictionary lookups into Anki flashcards via
+      <a href="https://foosoft.net/projects/anki-connect/" target="_blank" rel="noreferrer">AnkiConnect</a>.
+    </p>
+
+    <!-- Connection ------------------------------------------------ -->
+    <section>
+      <h2>AnkiConnect</h2>
+      <div class="row">
+        <label for="ankiUrl">Server URL</label>
+        <input type="text" id="ankiUrl" placeholder="http://127.0.0.1:8765" spellcheck="false">
+        <button id="testBtn" class="secondary" type="button">Test connection</button>
+      </div>
+      <p id="testResult" class="test-result" hidden></p>
+      <div class="hint">
+        Requires Anki (desktop) running with the AnkiConnect add-on. If the test
+        fails with a “forbidden origin” / CORS error, open AnkiConnect’s config
+        (<i>Anki → Tools → Add-ons → AnkiConnect → Config</i>) and make sure
+        <code>webCorsOriginList</code> includes <code>"*"</code> (or the
+        <code>chrome-extension://…</code> origin shown in the error).
+      </div>
+    </section>
+
+    <!-- Sites ------------------------------------------------------ -->
+    <section>
+      <h2>Sites</h2>
+      <div class="checkboxes" id="siteToggles"></div>
+      <div class="hint">
+        On any other site you can still select text and use the context menu
+        (“Add … to Anki”) or the popup’s <i>Enable on this page</i> button.
+      </div>
+    </section>
+
+    <!-- Card types -------------------------------------------------- -->
+    <section>
+      <h2>Card types</h2>
+      <p class="hint">
+        Each kind of lookup goes to its own deck and note type. Decks are
+        created automatically; note types must already exist in Anki (Basic,
+        “Basic (and reversed card)” and Cloze ship with every collection).
+      </p>
+      <div id="cardTypes"></div>
+      <div class="row">
+        <button id="loadAnkiBtn" class="secondary" type="button">Load decks &amp; note types from Anki</button>
+      </div>
+    </section>
+
+    <!-- Behavior ---------------------------------------------------- -->
+    <section>
+      <h2>Behavior</h2>
+      <div class="checkboxes">
+        <label><input type="checkbox" id="immediateAdd">
+          Quick mode: add a card immediately on button click (no staging tray)</label>
+        <label><input type="checkbox" id="allowDuplicates">
+          Allow duplicate cards</label>
+        <label><input type="checkbox" id="includePronunciation">
+          Include pronunciation (IPA) on card fronts, when available</label>
+        <label><input type="checkbox" id="siteTags">
+          Tag notes with the site and card kind (e.g. <code>linguee</code>, <code>lqa:translation</code>)</label>
+      </div>
+      <div class="row">
+        <label for="tags">Extra tags <small>(comma separated)</small></label>
+        <input type="text" id="tags" placeholder="lang-queries, spanish">
+      </div>
+    </section>
+
+    <footer class="actions">
+      <span id="saveState" class="save-state"></span>
+      <button id="saveBtn" type="button">Save settings</button>
+    </footer>
+  </main>
+
+  <datalist id="deckList"></datalist>
+  <datalist id="modelList"></datalist>
+
+  <script src="../common/defaults.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

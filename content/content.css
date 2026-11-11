@@ -1,0 +1,356 @@
+/* Language Queries → Anki — injected UI styles.
+   Everything is namespaced with .lqa-* and uses a very high z-index so it
+   stays on top of dictionary sites' own UI. */
+
+.lqa-ui-root {
+  all: initial;
+  position: static;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #1c2733;
+}
+
+.lqa-ui-root * {
+  box-sizing: border-box;
+}
+
+/* ------------------------------------------------------------------ */
+/* Inline badge next to each result                                    */
+/* ------------------------------------------------------------------ */
+
+.lqa-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin: 0 4px;
+  padding: 1px;
+  border: 1px solid #0d5cb0;
+  border-radius: 4px;
+  background: #fff;
+  color: #0d5cb0;
+  cursor: pointer;
+  vertical-align: middle;
+  opacity: 0.35;
+  transition: opacity 0.12s ease, background 0.12s ease, transform 0.12s ease;
+}
+
+.lqa-badge:hover {
+  opacity: 1;
+  transform: scale(1.15);
+}
+
+.lqa-badge.lqa-on {
+  opacity: 1;
+  background: #0d5cb0;
+  color: #fff;
+}
+
+/* ------------------------------------------------------------------ */
+/* Launcher (bottom-right bubble)                                      */
+/* ------------------------------------------------------------------ */
+
+.lqa-launcher {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 2147483000;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: none;
+  border-radius: 50%;
+  background: #0d5cb0;
+  color: #fff;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(15, 35, 70, 0.35);
+  opacity: 0.55;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.lqa-launcher:hover,
+.lqa-launcher:focus-visible {
+  opacity: 1;
+  transform: scale(1.06);
+}
+
+.lqa-count {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: #ffb020;
+  color: #402c00;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 17px;
+  text-align: center;
+}
+
+/* ------------------------------------------------------------------ */
+/* Staging tray                                                        */
+/* ------------------------------------------------------------------ */
+
+.lqa-tray {
+  position: fixed;
+  right: 18px;
+  bottom: 68px;
+  z-index: 2147483000;
+  width: 340px;
+  max-height: 60vh;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  border: 1px solid #d5dee8;
+  border-radius: 12px;
+  box-shadow: 0 12px 34px rgba(15, 35, 70, 0.28);
+  overflow: hidden;
+}
+
+.lqa-tray-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  background: #0d5cb0;
+  color: #fff;
+}
+
+.lqa-tray-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.lqa-tray-close {
+  border: none;
+  background: transparent;
+  color: #fff;
+  font-size: 16px;
+  cursor: pointer;
+  line-height: 1;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.lqa-tray-close:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.lqa-meta {
+  padding: 7px 12px;
+  border-bottom: 1px solid #e7edf4;
+  font-size: 12px;
+}
+
+.lqa-meta:empty {
+  display: none;
+}
+
+.lqa-items {
+  list-style: none;
+  margin: 0;
+  padding: 4px 0;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.lqa-item {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px 8px 4px 6px;
+}
+
+.lqa-item:hover {
+  background: #f2f7fd;
+}
+
+.lqa-item-rm {
+  flex: none;
+  border: none;
+  background: transparent;
+  color: #9aa9b8;
+  font-size: 14px;
+  cursor: pointer;
+  line-height: 1;
+  padding: 0 4px;
+  border-radius: 4px;
+}
+
+.lqa-item-rm:hover {
+  color: #c0392b;
+  background: #fdecea;
+}
+
+.lqa-item-kind {
+  flex: none;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #eaf1f8;
+  color: #456;
+}
+
+.lqa-kind-translation { background: #e3f1e6; color: #1d6b31; }
+.lqa-kind-synonym     { background: #e8ecfa; color: #3245a8; }
+.lqa-kind-antonym     { background: #f7e9f8; color: #8a2d90; }
+.lqa-kind-meaning     { background: #fdf3dd; color: #8a6100; }
+.lqa-kind-example,
+.lqa-kind-cloze       { background: #fdeae0; color: #a04a12; }
+.lqa-kind-word        { background: #eaf1f8; color: #456; }
+
+.lqa-item-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  outline: none;
+}
+
+.lqa-item-text[contenteditable="true"] {
+  background: #fffbe8;
+  box-shadow: 0 0 0 2px #ffd75e inset;
+  border-radius: 4px;
+  padding: 0 3px;
+}
+
+.lqa-cloze {
+  color: #a04a12;
+  font-weight: 600;
+}
+
+.lqa-dim {
+  color: #7b8794;
+}
+
+.lqa-empty {
+  padding: 14px 12px;
+  color: #7b8794;
+  text-align: center;
+  font-size: 12px;
+}
+
+.lqa-status {
+  padding: 6px 12px;
+  font-size: 12px;
+  color: #456;
+  background: #f2f7fd;
+}
+
+.lqa-tray-foot {
+  display: flex;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid #e7edf4;
+}
+
+.lqa-add {
+  flex: 1;
+  border: none;
+  border-radius: 8px;
+  padding: 7px 10px;
+  background: #0d5cb0;
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lqa-add:hover { background: #0a4c92; }
+.lqa-add:disabled { background: #b8c5d1; cursor: default; }
+
+.lqa-clear {
+  border: 1px solid #c8d4df;
+  border-radius: 8px;
+  padding: 7px 10px;
+  background: #fff;
+  color: #456;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.lqa-clear:hover { background: #f2f7fd; }
+
+/* ------------------------------------------------------------------ */
+/* Selection toolbar                                                   */
+/* ------------------------------------------------------------------ */
+
+.lqa-toolbar {
+  position: fixed;
+  z-index: 2147483000;
+  display: flex;
+  gap: 4px;
+  padding: 5px;
+  background: #fff;
+  border: 1px solid #d5dee8;
+  border-radius: 10px;
+  box-shadow: 0 8px 22px rgba(15, 35, 70, 0.25);
+}
+
+.lqa-tb-btn {
+  border: 1px solid transparent;
+  background: #f2f7fd;
+  color: #1c2733;
+  border-radius: 7px;
+  padding: 5px 9px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.lqa-tb-btn:hover {
+  background: #0d5cb0;
+  color: #fff;
+}
+
+/* ------------------------------------------------------------------ */
+/* Toasts                                                              */
+/* ------------------------------------------------------------------ */
+
+.lqa-toast-wrap {
+  position: fixed;
+  left: 50%;
+  bottom: 26px;
+  transform: translateX(-50%);
+  z-index: 2147483001;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+  pointer-events: none;
+}
+
+.lqa-toast {
+  max-width: 520px;
+  padding: 9px 16px;
+  border-radius: 10px;
+  background: #22313f;
+  color: #fff;
+  font-size: 13px;
+  box-shadow: 0 8px 22px rgba(15, 35, 70, 0.35);
+  animation: lqa-in 0.18s ease;
+}
+
+.lqa-toast-success { background: #14713d; }
+.lqa-toast-error   { background: #a03024; }
+
+.lqa-toast-out {
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+@keyframes lqa-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}

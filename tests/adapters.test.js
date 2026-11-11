@@ -1,0 +1,138 @@
+const fs = require('fs');
+const { JSDOM } = require('jsdom');
+const root = '/home/bcbernardo/Nextcloud/Projetos/pessoais/lang-queries-to-anki';
+let pass = 0, fail = 0;
+const assert = (cond, msg) => { if (cond) { pass++; console.log('ok  -', msg); } else { fail++; console.error('FAIL:', msg); } };
+
+// live helper code from main.js
+const src = fs.readFileSync(root + '/content/main.js', 'utf8');
+eval(src.slice(src.indexOf('function escapeHtml'), src.indexOf('const HELPERS')));
+const HELPERS = { cleanText, findWordIn, buildCloze };
+
+// adapters (they register on globalThis)
+eval(fs.readFileSync(root + '/content/adapters.js', 'utf8'));
+const ADAPTERS = globalThis.LQA_ADAPTERS;
+assert(ADAPTERS.length === 3, 'three adapters registered');
+
+function run(id, html, url) {
+  const dom = new JSDOM(html, { url });
+  const adapter = ADAPTERS.find(a => a.matches(dom.window.location));
+  assert(!!adapter, `${id}: adapter matched ${dom.window.location.hostname}`);
+  return { info: adapter.scan(dom.window.document, HELPERS), doc: dom.window.document };
+}
+
+/* ------------------------------- Linguee ------------------------------- */
+const lingueeHtml = `
+<html><body>
+<input id="queryinput" value="hello">
+<div id="dictionary">
+  <div class="exact">
+    <div class="lemma">
+      <div class="lemma_desc"><h2 class="line"><a class="dictLink" href="#">hello!</a></h2></div>
+      <div class="lemma_content">
+        <div class="translation"><a class="dictLink" href="#">hola</a>
+          <span class="tag_c">colloquial</span><span class="tag_w">usu. plural</span></div>
+        <div class="translation"><a class="dictLink" href="#">buenos días</a>
+          <span class="lemma_field">Politeness formula</span></div>
+        <div class="translation"><a class="dictLink" href="#">hola</a></div> <!-- duplicate -->
+      </div>
+    </div>
+  </div>
+  <div class="inexact"><div class="translation"><a class="dictLink" href="#">saludo</a></div></div>
+</div>
+<div id="translate">
+  <div class="example">
+    <div class="text">She said <b>hello</b> and smiled at me.</div>
+    <div class="text">Ella dijo hola y me sonrió.</div>
+  </div>
+</div>
+</body></html>`;
+{
+  const { info } = run('linguee', lingueeHtml, 'https://www.linguee.com/english-spanish/search?query=hello');
+  assert(info.word === 'hello', 'linguee: word from #queryinput');
+  assert(!!info.langs && info.langs.tag === 'en-es', 'linguee: lang pair en-es');
+  const translations = info.results.filter(r => r.kind === 'translation');
+  assert(translations.length === 3, `linguee: 3 unique translations (got ${translations.length})`);
+  assert(translations.every(t => !t.anchor.closest('.lemma_desc')), 'linguee: lemma header not picked as translation');
+  const hola = translations.find(t => t.text === 'hola');
+  assert(hola && hola.tags.includes('colloquial'), 'linguee: usage tags captured');
+  const buenos = translations.find(t => t.text === 'buenos días');
+  assert(buenos && buenos.tags.includes('Politeness formula'), 'linguee: subject field captured');
+  const examples = info.results.filter(r => r.kind === 'example');
+  assert(examples.length === 1, 'linguee: 1 example');
+  assert(examples[0].text.includes('{{c1::hello}}'), 'linguee: bold target clozed: ' + examples[0].text);
+  assert(examples[0].extra.includes('sonrió'), 'linguee: parallel sentence as extra');
+}
+
+/* ------------------------------ Thesaurus ------------------------------ */
+const thesaurusHtml = `
+<html><body>
+<h1>happy<br><span>Thesaurus</span></h1>
+<div id="meanings"><ul><li><button>feeling pleasure</button></li></ul></div>
+<section>
+  <div id="synonyms-0"><h3>glad</h3>
+    <ul>
+      <li><a href="/browse/cheerful">cheerful</a></li>
+      <li><a href="/browse/content">content</a><button aria-label="3"></button></li>
+    </ul>
+  </div>
+  <div id="synonyms-1"><h3>fortunate</h3>
+    <ul><li><a href="/browse/lucky">lucky</a></li></ul>
+  </div>
+  <div id="antonyms-0"><h3>unhappy</h3>
+    <ul><li><a href="/browse/sad">sad</a></li></ul>
+  </div>
+</section>
+<div id="examples"><ul><li>She was <b>happy</b> with the results.</li></ul></div>
+</body></html>`;
+{
+  const { info } = run('thesaurus', thesaurusHtml, 'https://www.thesaurus.com/browse/happy');
+  assert(info.word === 'happy', 'thesaurus: headword from h1');
+  const syn = info.results.filter(r => r.kind === 'synonym');
+  assert(syn.length === 3, `thesaurus: 3 synonyms (got ${syn.length})`);
+  assert(syn.every(s => !s.text.includes('Thesaurus')), 'thesaurus: h1 junk not picked');
+  const lucky = syn.find(s => s.text === 'lucky');
+  assert(lucky && lucky.tags.includes('fortunate'), 'thesaurus: sense-group label captured');
+  const ant = info.results.filter(r => r.kind === 'antonym');
+  assert(ant.length === 1 && ant[0].text === 'sad', 'thesaurus: antonyms captured');
+  const ex = info.results.filter(r => r.kind === 'example');
+  assert(ex.length === 1 && ex[0].text.includes('{{c1::happy}}'), 'thesaurus: example clozed');
+}
+
+/* ------------------------------ Cambridge ------------------------------ */
+const cambridgeHtml = `
+<html><body>
+<div class="pr entry">
+  <div class="entry-body__content">
+    <span class="hw-info"><span class="dhw">happy</span>
+      <span class="dpos">adjective</span>
+      <span class="uk"><span class="ipa">ˈhæp.i</span></span>
+    </span>
+    <div class="ddef_block">
+      <div class="ddef_d">feeling, showing, or causing pleasure or satisfaction</div>
+      <div class="def-body">
+        <div class="eg">I wasn't very happy with my last essay.</div>
+      </div>
+    </div>
+    <div class="ddef_block">
+      <div class="ddef_d">willing to do something</div>
+      <div class="eg">He seems happy enough to work alone.</div>
+    </div>
+  </div>
+</div>
+</body></html>`;
+{
+  const { info } = run('cambridge', cambridgeHtml, 'https://dictionary.cambridge.org/dictionary/english/happy');
+  assert(info.word === 'happy', 'cambridge: page word');
+  const meanings = info.results.filter(r => r.kind === 'meaning');
+  assert(meanings.length === 2, `cambridge: 2 definitions (got ${meanings.length})`);
+  assert(meanings.every(m => m.word === 'happy' && m.pos === 'adjective' && m.ipa === 'ˈhæp.i'), 'cambridge: pos+ipa captured');
+  const ex = info.results.filter(r => r.kind === 'example');
+  assert(ex.length === 2, `cambridge: 2 examples (got ${ex.length})`);
+  const e1 = ex.find(e => e.text.includes('essay'));
+  assert(e1.text.includes('{{c1::happy}}'), 'cambridge: example clozed via stem: ' + e1.text);
+  assert(e1.extra.includes('pleasure'), 'cambridge: definition attached to example');
+}
+
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

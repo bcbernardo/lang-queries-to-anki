@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="wrap">
+    <h3>Language Queries → Anki</h3>
+
+    <div class="status">
+      <span id="dot" class="dot"></span>
+      <span id="statusText">Checking AnkiConnect…</span>
+    </div>
+
+    <div class="section-title">Sites</div>
+    <div id="siteToggles" class="sites"></div>
+
+    <div class="section-title">This page</div>
+    <button id="enableHere" class="ghost">Enable selection toolbar here</button>
+
+    <div class="actions">
+      <button id="optionsBtn" class="ghost">Settings…</button>
+      <button id="reloadBtn" class="ghost">Reload page</button>
+    </div>
+  </div>
+
+  <script src="../common/defaults.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

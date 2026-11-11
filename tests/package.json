@@ -1,0 +1,11 @@
+{
+  "name": "lang-queries-to-anki-tests",
+  "private": true,
+  "description": "Unit tests for the lang-queries-to-anki extension (jsdom-based, no browser needed).",
+  "scripts": {
+    "test": "node adapters.test.js && node notes.test.js && node sw.test.js && node e2e.test.js"
+  },
+  "devDependencies": {
+    "jsdom": "^24.0.0"
+  }
+}
