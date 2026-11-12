@@ -35,6 +35,23 @@ const lingueeHtml = `
         <div class="translation"><a class="dictLink" href="#">buenos días</a>
           <span class="lemma_field">Politeness formula</span></div>
         <div class="translation"><a class="dictLink" href="#">hola</a></div> <!-- duplicate -->
+        <div class="example_lines">
+          <span class="example">
+            <a class="dictLink" href="/english-spanish/translation/hello+there.html"><b>hello</b> there</a>
+            <span class="tag_lines"><span class="tag_line"><span class="line">¡hola!</span></span></span>
+          </span>
+          <span class="example">
+            <a class="dictLink" href="/english-spanish/translation/to+say+hello+to+sb.html">to say <b>hello</b> to sb</a>
+            <span class="tag_lines">
+              <span class="tag_line"><span class="line">saludar a algn</span></span>
+              <span class="tag_line"><span class="line">dar los buenos días a algn</span></span>
+            </span>
+          </span>
+          <span class="example">
+            <a class="dictLink" href="/english-spanish/translation/hello+there.html"><b>hello</b> there</a>
+            <span class="tag_lines"><span class="tag_line"><span class="line">¡hola!</span></span></span>
+          </span> <!-- duplicate phrase -->
+        </div>
       </div>
     </div>
   </div>
@@ -63,6 +80,15 @@ const lingueeHtml = `
   assert(examples.length === 1, 'linguee: 1 example');
   assert(examples[0].text.includes('{{c1::hello}}'), 'linguee: bold target clozed: ' + examples[0].text);
   assert(examples[0].extra.includes('sonrió'), 'linguee: parallel sentence as extra');
+
+  const phrases = info.results.filter(r => r.kind === 'phrase');
+  assert(phrases.length === 2, `linguee: 2 unique phrases (got ${phrases.length})`);
+  const there = phrases.find(p => p.text === 'hello there');
+  assert(!!there && there.extra === '¡hola!', 'linguee: phrase pair captured');
+  const say = phrases.find(p => p.text === 'to say hello to sb');
+  assert(!!say && say.extra.includes('saludar a algn') && say.extra.includes('dar los buenos días a algn'), 'linguee: multiple phrase translations joined');
+  assert(phrases.every(p => p.word === 'hello' && p.langs && p.langs.codes.join(',') === 'en,es'), 'linguee: phrases carry word + langs');
+  assert(phrases.every(p => !p.anchor.closest('.translation') || p.anchor.tagName === 'SPAN'), 'linguee: phrase anchor is the inline span');
 }
 
 /* ------------------------------ Thesaurus ------------------------------ */

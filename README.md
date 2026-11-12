@@ -19,6 +19,7 @@ filter everything in Anki’s browser instead of juggling decks.
 | `type:meaning` | definition buttons on Cambridge | `Basic` | *happy → feeling pleasure / willing to do something* |
 | `type:synonym` | synonym & antonym buttons on Thesaurus.com | `Basic` | *happy → cheerful, content (sad)* |
 | `type:translation` | translation buttons on Linguee | `Basic (and reversed card)` | *hello → hola, buenos días* (both directions) |
+| `type:phrase` | phrase/expression buttons on Linguee | `Basic (and reversed card)` | *say **hello** to sb ↔ saludar a algn* (one card per phrase) |
 | `type:cloze` | example-sentence buttons on any site | `Cloze` | *She said {{c1::hello}} and smiled at me.* |
 | `type:word` | selection → “Word card” on any site | `Basic` | front-only card to fill in later |
 
@@ -84,10 +85,13 @@ button in the extension settings fails:
 
 ### Linguee (any language pair)
 Search something (e.g. `/english-spanish/search?query=hello`). Every
-translation row and every example sentence gets a small ✚. Hover it, click to
-stage, then open the bubble in the bottom-right corner and **Add to Anki**.
-Translations become a (reversible) *word → translations* card; examples become
-cloze cards with the queried term hidden.
+translation row, every phrase/expression (with its translation(s), e.g.
+*“hello there” → “¡hola!”*) and every example sentence gets a small ✚. Hover
+it, click to stage, then open the bubble in the bottom-right corner and
+**Add to Anki**. Translations group into a (reversible) *word → translations*
+card; each phrase becomes its own reversible *phrase ↔ translation* card with
+the queried word bolded; examples become cloze cards with the queried term
+hidden.
 
 ### Thesaurus.com
 Browse a word. Synonyms and antonyms get ✚ buttons (sense-group labels are

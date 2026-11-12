@@ -115,6 +115,19 @@
 
   const HELPERS = { cleanText, findWordIn, buildCloze };
 
+  /** Text with the (inflection-tolerant) occurrence of `word` bolded. */
+  function boldWordIn(text, word) {
+    text = String(text || '');
+    const target = findWordIn(text, word);
+    if (!target) return escapeHtml(text);
+    const i = text.indexOf(target);
+    return (
+      escapeHtml(text.slice(0, i)) +
+      '<b>' + escapeHtml(target) + '</b>' +
+      escapeHtml(text.slice(i + target.length))
+    );
+  }
+
   function truncate(s, n) {
     s = String(s || '');
     return s.length > n ? s.slice(0, n - 1) + '…' : s;
@@ -498,6 +511,23 @@
           front: frontHtml(item.text, item.pos || '', item.ipa || ''),
           back: '',
           tags: noteTags('word', item),
+          label: truncate(item.text, 50)
+        });
+      } else if (item.kind === 'phrase') {
+        // every phrase is its own card: phrase ↔ translated phrase
+        // (the reversed note type trains both directions)
+        const word = item.word || lastScanMeta.word || '';
+        let back = escapeHtml(item.extra || '');
+        if (item.langs && item.langs.label) {
+          back += '<div class="lqa-src">' + escapeHtml(item.langs.label) + '</div>';
+        }
+        notes.push({
+          kind: 'phrase',
+          deck,
+          model: modelFor('phrase'),
+          front: '<div class="lqa-word">' + boldWordIn(item.text, word) + '</div>',
+          back,
+          tags: noteTags('phrase', item),
           label: truncate(item.text, 50)
         });
       } else if (groupKinds.includes(item.kind)) {

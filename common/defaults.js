@@ -17,7 +17,8 @@
     meaning: { label: 'Word → meaning(s)' },
     synonym: { label: 'Word → synonym(s)' },
     cloze: { label: 'Example → cloze' },
-    translation: { label: 'Word → translation(s)' }
+    translation: { label: 'Word → translation(s)' },
+    phrase: { label: 'Phrase ↔ translation' }
   };
 
   const LQA_DEFAULT_SETTINGS = {
@@ -29,7 +30,8 @@
       meaning: 'Basic',
       synonym: 'Basic',
       cloze: 'Cloze',
-      translation: 'Basic (and reversed card)'
+      translation: 'Basic (and reversed card)',
+      phrase: 'Basic (and reversed card)'
     },
     tags: 'lang-queries',
     allowDuplicates: false,
@@ -47,6 +49,7 @@
     synonym: 'synonym',
     antonym: 'synonym',
     translation: 'translation',
+    phrase: 'phrase',
     example: 'cloze',
     cloze: 'cloze'
   };
@@ -57,6 +60,7 @@
     synonym: 'synonym',
     antonym: 'antonym',
     translation: 'translation',
+    phrase: 'phrase',
     example: 'example (cloze)',
     cloze: 'cloze'
   };

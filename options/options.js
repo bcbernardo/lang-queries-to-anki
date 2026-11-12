@@ -3,12 +3,13 @@
 
 const $ = (sel) => document.querySelector(sel);
 
-const KIND_ORDER = ['translation', 'meaning', 'synonym', 'cloze'];
+const KIND_ORDER = ['translation', 'meaning', 'synonym', 'cloze', 'phrase'];
 const KIND_DESC = {
   translation: 'Word → translation(s) — e.g. Linguee results',
   meaning: 'Word → meaning(s) / definition(s) — same language',
   synonym: 'Word → synonym(s) / antonym(s) — Thesaurus.com',
-  cloze: 'Example usage → cloze deletion (needs a Cloze note type)'
+  cloze: 'Example usage → cloze deletion (needs a Cloze note type)',
+  phrase: 'Phrase ↔ translated phrase — Linguee expressions (each phrase its own card)'
 };
 
 let settings = null;

@@ -11,6 +11,12 @@ eval(fs.readFileSync(root + '/common/defaults.js', 'utf8'));
 const src = fs.readFileSync(root + '/content/main.js', 'utf8');
 eval(src.slice(src.indexOf("function escapeHtml"), src.indexOf("const HELPERS")));
 function truncate(s, n) { s = String(s || ""); return s.length > n ? s.slice(0, n - 1) + "…" : s; }
+// boldWordIn lives outside the helpers slice in main.js; eval it separately
+{
+  const start = src.indexOf('function boldWordIn');
+  const end = src.indexOf('function truncate');
+  eval(src.slice(start, end));
+}
 
 // stubs for the note-builder slice
 const SETTINGS = lqaMergeSettings(null);
@@ -66,6 +72,23 @@ notes = buildNotesForItems([
 ]);
 assert(notes.length === 2, 'synonyms and antonyms are separate notes');
 assert(notes.every(n => n.deck === SETTINGS.deck), 'both use the single deck');
+
+// ---- phrases: one reversible card per phrase ----
+notes = buildNotesForItems([
+  { kind: 'phrase', text: 'hello there', extra: '¡hola!', word: 'hello', langs: { codes:['en','es'], names:['english','spanish'], label:'english → spanish' } },
+  { kind: 'phrase', text: 'to say hello to sb', extra: 'saludar a algn / dar los buenos días a algn', word: 'hello', langs: null }
+]);
+assert(notes.length === 2, 'each phrase is its own note (no grouping)');
+const ph = notes[0];
+assert(ph.kind === 'phrase' && ph.model === 'Basic (and reversed card)' && ph.deck === SETTINGS.deck, 'phrase: reversed model, single deck');
+assert(ph.front.includes('<b>hello</b> there') && !ph.front.includes('<b>hello there</b>'), 'phrase: headword bolded, not the whole phrase');
+assert(ph.back.includes('¡hola!') && ph.back.includes('english → spanish'), 'phrase: back has translation + lang footer');
+assert(ph.tags.includes('type:phrase') && ph.tags.includes('lang:en') && ph.tags.includes('lang:es'), 'phrase: type+lang tags');
+const ph2 = notes[1];
+assert(ph2.front.includes('say <b>hello</b> to sb'), 'phrase: bold inside inflected phrase');
+// phrase without translation -> empty back
+notes = buildNotesForItems([{ kind: 'phrase', text: 'hello there', extra: '', word: 'hello' }]);
+assert(notes[0].back === '', 'phrase: empty back when no translation line');
 
 // ---- generic word card ----
 notes = buildNotesForItems([{ kind: 'word', text: 'serendipity' }]);

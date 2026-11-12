@@ -77,6 +77,14 @@
     return { codes, names: clean, label: clean.join(' → ') };
   }
 
+  /** Normalise whitespace inside a string extracted from the DOM. */
+  function cleanInline(s) {
+    return String(s || '')
+      .replace(/[\u200b\u200e\u200f\ufeff]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
   function lingueeLangs(doc) {
     // e.g. pathname "/english-spanish/search" or "/portuguese-english/search"
     const m = (doc.location.pathname || '').match(/^\/([a-z]+)-([a-z]+)\//i);
@@ -103,8 +111,10 @@
       /* --- translations (exact + inexact sections) ------------------ */
       const seenTranslations = new Set();
       doc.querySelectorAll('a.dictLink').forEach((link) => {
-        // ignore the lemma headers (the source-side entries themselves)
+        // ignore the lemma headers (the source-side entries themselves) and
+        // the phrase/example lines (handled separately below)
         if (link.closest('.lemma_desc')) return;
+        if (link.closest('.example_lines, span.example, .example_lines_container')) return;
         const text = link.textContent.trim();
         if (!text) return;
         const anchor = link.closest('.translation') || link.closest('tr') || link;
@@ -128,6 +138,42 @@
           word: headword,
           langs,
           anchor
+        });
+      });
+
+      /* --- phrases & fixed expressions with their translations ------ */
+      // Inline phrase pairs (e.g. "say hello to sb" → "saludar a alguien")
+      // live in span.example elements inside .example_lines blocks, each
+      // with a dictLink phrase and one or more .tag_line .line translations.
+      const seenPhrases = new Set();
+      doc.querySelectorAll('.example_lines .example, span.example').forEach((el) => {
+        // skip the big external-source example blocks (div.example)
+        if (el.tagName === 'DIV' || el.closest('div.example')) return;
+        const link = el.querySelector('a.dictLink');
+        if (!link) return;
+        const phrase = cleanInline(link.textContent);
+        if (!phrase || phrase.length < 2 || phrase.length > 200) return;
+        const key = 'ph|' + phrase.toLowerCase();
+        if (seenPhrases.has(key)) return;
+        seenPhrases.add(key);
+
+        let lines = [...el.querySelectorAll('.tag_line .line')]
+          .map((l) => cleanInline(l.textContent))
+          .filter(Boolean);
+        if (!lines.length) {
+          lines = [...el.querySelectorAll('.line')]
+            .map((l) => cleanInline(l.textContent))
+            .filter(Boolean);
+        }
+
+        results.push({
+          kind: 'phrase',
+          text: phrase,
+          extra: lines.join(' / '),
+          tags: [],
+          word: headword,
+          langs,
+          anchor: el
         });
       });
 
