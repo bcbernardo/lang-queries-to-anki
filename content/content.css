@@ -42,9 +42,18 @@
   transform: scale(1.15);
 }
 
+/* result already has a card in Anki */
+.lqa-badge.lqa-added {
+  opacity: 1;
+  border-color: #14713d;
+  background: #14713d;
+  color: #fff;
+}
+
 .lqa-badge.lqa-on {
   opacity: 1;
   background: #0d5cb0;
+  border-color: #0d5cb0;
   color: #fff;
 }
 
@@ -171,6 +180,27 @@
 
 .lqa-item:hover {
   background: #f2f7fd;
+}
+
+/* could not be added to Anki */
+.lqa-item-failed,
+.lqa-item-failed:hover {
+  flex-wrap: wrap;
+  background: #fbd5d1;
+  box-shadow: 3px 0 0 #b3261e inset;
+}
+
+.lqa-item-failed + .lqa-item-failed {
+  border-top: 1px solid #fff;
+}
+
+.lqa-item-error {
+  flex-basis: 100%;
+  padding-left: 22px;
+  color: #8c1d18;
+  font-size: 12px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .lqa-item-rm {

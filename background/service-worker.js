@@ -129,6 +129,66 @@ async function addNotes(notes) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Index of results that already have a card                           */
+/* ------------------------------------------------------------------ */
+
+// Anki is the source of truth, so the marks are shared by every browser
+// profile and follow deletions/edits made in Anki. storage.local only caches
+// the keys per note, so that a refresh fetches just the new and edited notes
+// (and so that marks still show while Anki is closed).
+const INDEX_KEY = 'addedIndex'; // { syncedAt, notes: { noteId: [key] } }
+const DAY_MS = 24 * 60 * 60 * 1000;
+let indexQueue = Promise.resolve();
+
+async function loadIndex() {
+  const stored = (await chrome.storage.local.get(INDEX_KEY))[INDEX_KEY];
+  return stored && stored.notes ? stored : { syncedAt: 0, notes: {} };
+}
+
+async function syncIndex() {
+  const settings = await getSettings();
+  const deck = (settings.deck || '').trim() || 'Default';
+  const query = `"deck:${deck.replace(/[\\"*_]/g, '\\$&')}"`;
+  const old = await loadIndex();
+  const now = Date.now();
+
+  const ids = await ankiInvoke('findNotes', { query });
+  let edited = [];
+  if (old.syncedAt) {
+    const days = Math.max(1, Math.ceil((now - old.syncedAt) / DAY_MS) + 1);
+    edited = await ankiInvoke('findNotes', { query: `${query} edited:${days}` });
+  }
+  const stale = new Set(edited);
+  const notes = {};
+  const missing = [];
+  for (const id of ids) {
+    if (old.notes[id] && !stale.has(id)) notes[id] = old.notes[id];
+    else missing.push(id);
+  }
+  for (let i = 0; i < missing.length; i += 500) {
+    const infos = await ankiInvoke('notesInfo', { notes: missing.slice(i, i + 500) });
+    for (const info of infos) {
+      if (!info || !info.fields) continue; // deleted in the meantime
+      const fields = Object.values(info.fields)
+        .sort((a, b) => a.order - b.order)
+        .map((f) => f.value);
+      notes[info.noteId] = self.lqaNoteKeys(fields);
+    }
+  }
+  const index = { syncedAt: now, notes };
+  await chrome.storage.local.set({ [INDEX_KEY]: index });
+  return index;
+}
+
+/** Which of `keys` already have a card? Uses the cache if Anki is closed. */
+async function findAdded(keys) {
+  const run = indexQueue.then(() => syncIndex().catch(() => loadIndex()));
+  indexQueue = run.catch(() => {});
+  const known = new Set(Object.values((await run).notes).flat());
+  return keys.filter((k) => known.has(k));
+}
+
+/* ------------------------------------------------------------------ */
 /* Content script injection (for pages outside the supported sites)    */
 /* ------------------------------------------------------------------ */
 
@@ -205,6 +265,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         return { ok: true, models: await ankiInvoke('modelNames') };
       case 'lqa:addNotes':
         return { ok: true, results: await addNotes(msg.notes || []) };
+      case 'lqa:findAdded':
+        return { ok: true, added: await findAdded(msg.keys || []) };
       case 'lqa:injectHere': {
         const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
         if (!tab || !tab.id) return { ok: false, error: 'No active tab' };

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Language Queries → Anki",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Turn dictionary lookups on Linguee, Thesaurus.com and Cambridge Dictionary into Anki flashcards (meanings, synonyms, translations, cloze examples) via AnkiConnect.",
   "author": "lang-queries-to-anki",
   "permissions": [

@@ -29,6 +29,8 @@
   let siteActive = false;
   let lastSelection = null; // { text, rect }
   let busy = false;
+  let added = new Set(); // keys of results that already have a card in Anki
+  const badgeItems = new Map(); // badge element -> item
 
   /* ================================================================== */
   /* Text helpers                                                        */
@@ -233,11 +235,66 @@
       if (!r.langs) r.langs = info.langs || null;
       decorate(r);
     });
+    if (badgesChanged) refreshAdded();
     renderTray();
   }
 
   const BADGE_ICON =
     '<svg viewBox="0 0 24 24" width="10" height="10" aria-hidden="true"><path fill="currentColor" d="M10.2 3h3.6v7.2H21v3.6h-7.2V21h-3.6v-7.2H3v-3.6h7.2z"/></svg>';
+
+  const ADDED_ICON =
+    '<svg viewBox="0 0 24 24" width="10" height="10" aria-hidden="true"><path fill="currentColor" d="M9.2 19.6 2.4 12.8l2.7-2.7 4.1 4.1L18.9 4.5l2.7 2.7z"/></svg>';
+
+  let badgesChanged = false;
+  let refreshSeq = 0;
+
+  /** Reflect in a badge whether its result already has a card. */
+  function paintBadge(btn, item) {
+    const isAdded = added.has(item.key);
+    if (btn.firstChild && btn.classList.contains('lqa-added') === isAdded) return;
+    const kindLabel = (window.LQA_KIND_LABELS || {})[item.kind] || item.kind;
+    const label = truncate(item.text, 80).replace(/\{\{c1::(.*?)\}\}/g, '[$1]');
+    btn.classList.toggle('lqa-added', isAdded);
+    btn.title = isAdded
+      ? 'Already in Anki (' + kindLabel + '): ' + label + ' — Shift+click to add it again'
+      : 'Add to Anki (' + kindLabel + '): ' + label;
+    btn.setAttribute('aria-label', btn.title);
+    btn.innerHTML = isAdded ? ADDED_ICON : BADGE_ICON;
+  }
+
+  function paintBadges() {
+    for (const [btn, item] of badgeItems) {
+      if (btn.isConnected) paintBadge(btn, item);
+      else badgeItems.delete(btn);
+    }
+  }
+
+  /** Mark keys right after a successful add, without waiting for a refresh. */
+  function markAdded(keys) {
+    refreshSeq++; // a lookup already under way may predate these cards
+    keys.forEach((k) => added.add(k));
+    paintBadges();
+  }
+
+  /** Ask Anki (through the service worker) which results have a card. */
+  function refreshAdded() {
+    badgesChanged = false;
+    const keys = [...new Set([...badgeItems.values()].map((it) => it.key))];
+    if (!keys.length) return;
+    const seq = ++refreshSeq;
+    try {
+      chrome.runtime.sendMessage({ type: 'lqa:findAdded', keys }, (res) => {
+        if (chrome.runtime.lastError || !res || !res.ok || seq !== refreshSeq) return;
+        added = new Set(res.added || []);
+        paintBadges();
+      });
+    } catch { /* extension was reloaded; this page needs a refresh */ }
+  }
+
+  function toastAlreadyAdded(text) {
+    showToast('Already in Anki: ' + escapeHtml(truncate(text, 60).replace(/\{\{c1::(.*?)\}\}/g, '[$1]')) +
+      '<br><small>Shift+click to add it again</small>');
+  }
 
   function decorate(item) {
     const anchor = item.anchor;
@@ -259,30 +316,32 @@
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'lqa-badge';
-    const kindLabel = (window.LQA_KIND_LABELS || {})[item.kind] || item.kind;
-    btn.title = 'Add to Anki (' + kindLabel + '): ' + truncate(item.text, 80).replace(/\{\{c1::(.*?)\}\}/g, '[$1]');
-    btn.setAttribute('aria-label', btn.title);
-    btn.innerHTML = BADGE_ICON;
+    // fixed now: the text may be edited in the tray before it is sent
+    item.key = window.lqaItemKey(item);
+    paintBadge(btn, item);
+    badgeItems.set(btn, item);
+    badgesChanged = true;
     btn.addEventListener('click', (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
-      onBadgeClick(btn, item);
+      onBadgeClick(btn, item, ev.shiftKey);
     });
 
     if (host.tagName === 'A' || host.tagName === 'BUTTON') host.insertAdjacentElement('afterend', btn);
     else host.appendChild(btn);
   }
 
-  function onBadgeClick(btn, item) {
-    // attach the badge element to the item so tray removal can un-stage it
-    if (SETTINGS.immediateAdd) {
-      sendNotes(buildNotesForItems([item]), 'Added to Anki ✓');
+  function onBadgeClick(btn, item, force) {
+    if (added.has(item.key) && !staged.has(btn) && !force) {
+      toastAlreadyAdded(item.text);
       return;
     }
+    // keyed by badge element so tray removal can un-stage it
     if (staged.has(btn)) {
       staged.delete(btn);
       btn.classList.remove('lqa-on');
     } else {
+      delete item.error; // from an earlier attempt
       staged.set(btn, item);
       btn.classList.add('lqa-on');
       toggleTray(true);
@@ -301,6 +360,15 @@
       observer.observe(document.body, { childList: true, subtree: true });
       startSiteMode._obs = true;
     }
+    if (!startSiteMode._focusWatch) {
+      // cards may have been added from another tab, window or browser profile
+      const onReturn = debounce(() => {
+        if (siteActive && !document.hidden) refreshAdded();
+      }, 150);
+      window.addEventListener('focus', onReturn);
+      document.addEventListener('visibilitychange', onReturn);
+      startSiteMode._focusWatch = true;
+    }
     if (!startSiteMode._urlWatch) {
       let href = location.href;
       setInterval(() => {
@@ -317,6 +385,7 @@
   function stopSiteMode() {
     siteActive = false;
     document.querySelectorAll('.lqa-badge').forEach((b) => b.remove());
+    badgeItems.clear();
     clearStaged();
   }
 
@@ -327,6 +396,14 @@
       t = setTimeout(() => fn(...args), ms);
     };
   }
+
+  // Closing, reloading or leaving the page would lose the staged cards.
+  // The browser shows its own confirmation dialog (its text is fixed).
+  window.addEventListener('beforeunload', (ev) => {
+    if (!staged.size) return;
+    ev.preventDefault();
+    ev.returnValue = true; // Chrome before 119
+  });
 
   /* ================================================================== */
   /* Tray rendering                                                      */
@@ -356,7 +433,7 @@
     els.items.innerHTML = '';
     items.forEach((item) => {
       const li = document.createElement('li');
-      li.className = 'lqa-item';
+      li.className = 'lqa-item' + (item.error ? ' lqa-item-failed' : '');
       const kindLabel = (window.LQA_KIND_LABELS || {})[item.kind] || item.kind;
       const textSpan = document.createElement('span');
       textSpan.className = 'lqa-item-text';
@@ -403,6 +480,13 @@
         tags.textContent = ' (' + item.tags.filter(Boolean).join(', ') + ')';
         li.appendChild(tags);
       }
+      if (item.error) {
+        const error = document.createElement('div');
+        error.className = 'lqa-item-error';
+        error.setAttribute('role', 'alert');
+        error.textContent = 'Not added: ' + truncate(item.error, 300);
+        li.appendChild(error);
+      }
       els.items.appendChild(li);
     });
   }
@@ -428,7 +512,8 @@
   }
 
   /**
-   * Tags for a note: user tags + type:<kind> + lang:<code> per language +
+   * Tags for a note: user tags + type:<kind> + lang:<code> per language
+   * (the native language only when there is no other) +
    * optional site tag. One tag per card type, one tag per language.
    */
   function noteTags(typeTag, item) {
@@ -436,7 +521,8 @@
     if (SETTINGS.typeTags && typeTag) tags.push('type:' + typeTag);
     const langs = (item && item.langs) || lastScanMeta.langs;
     if (SETTINGS.langTags && langs && Array.isArray(langs.codes)) {
-      langs.codes.forEach((c) => tags.push('lang:' + c));
+      const learning = langs.codes.filter((c) => c !== SETTINGS.nativeLang);
+      (learning.length ? learning : langs.codes).forEach((c) => tags.push('lang:' + c));
     }
     if (SETTINGS.siteTags && adapter) tags.push(adapter.id);
     return [...new Set(tags)];
@@ -480,11 +566,28 @@
     return (SETTINGS.noteTypes || {})[category] || 'Basic';
   }
 
+  /**
+   * Record on the note which results it covers. Normally its content is
+   * enough to recognise them later; when it is not (e.g. text edited in the
+   * tray), an invisible marker is appended to the back/extra field.
+   */
+  function withKeys(note, items) {
+    const back = note.text !== undefined ? 'extra' : 'back';
+    const found = window.lqaNoteKeys([note.text || note.front || '', note[back] || '']);
+    note.items = items;
+    note.keys = items.map((it) => it.key || window.lqaItemKey(it));
+    note[back] += [...new Set(note.keys)]
+      .filter((k) => !found.includes(k))
+      .map((k) => '<span data-lqa-key="' + k + '"></span>')
+      .join('');
+    return note;
+  }
+
   /** Build one or more note descriptors from a list of staged items. */
   function buildNotesForItems(items) {
     const notes = [];
     const groupKinds = ['meaning', 'synonym', 'antonym', 'translation'];
-    const groups = new Map(); // kind -> { item, list: [] }
+    const groups = new Map(); // kind (+ word) -> { kind, item, list: [] }
     const deck = deckFor();
 
     for (const item of items) {
@@ -494,7 +597,7 @@
         if (item.word) extraBits.push('<b>' + escapeHtml(item.word) + '</b>');
         if (item.pos) extraBits.push('<i>' + escapeHtml(item.pos) + '</i>');
         if (item.extra) extraBits.push(escapeHtml(truncate(item.extra, 300)));
-        notes.push({
+        notes.push(withKeys({
           kind: 'cloze',
           deck,
           model: modelFor(category),
@@ -502,9 +605,9 @@
           extra: extraBits.join('<br>'),
           tags: noteTags(category, item),
           label: (item.word ? item.word + ': ' : '') + truncate(item.text, 50)
-        });
+        }, [item]));
       } else if (item.kind === 'word') {
-        notes.push({
+        notes.push(withKeys({
           kind: 'word',
           deck,
           model: modelFor('meaning'),
@@ -512,7 +615,7 @@
           back: '',
           tags: noteTags('word', item),
           label: truncate(item.text, 50)
-        });
+        }, [item]));
       } else if (item.kind === 'phrase') {
         // every phrase is its own card: phrase ↔ translated phrase
         // (the reversed note type trains both directions)
@@ -521,7 +624,7 @@
         if (item.langs && item.langs.label) {
           back += '<div class="lqa-src">' + escapeHtml(item.langs.label) + '</div>';
         }
-        notes.push({
+        notes.push(withKeys({
           kind: 'phrase',
           deck,
           model: modelFor('phrase'),
@@ -529,14 +632,17 @@
           back,
           tags: noteTags('phrase', item),
           label: truncate(item.text, 50)
-        });
+        }, [item]));
       } else if (groupKinds.includes(item.kind)) {
-        if (!groups.has(item.kind)) groups.set(item.kind, { item, list: [] });
-        groups.get(item.kind).list.push(item);
+        // a page can offer translations of several headwords: one card each
+        const id = item.kind === 'translation' ? item.kind + '|' + (item.word || '') : item.kind;
+        if (!groups.has(id)) groups.set(id, { kind: item.kind, item, list: [] });
+        groups.get(id).list.push(item);
       }
     }
 
-    for (const [kind, group] of groups) {
+    for (const group of groups.values()) {
+      const kind = group.kind;
       const category = categoryOf(kind);
       const base = group.item;
       const word = base.word || lastScanMeta.word || '';
@@ -544,7 +650,7 @@
       if (kind === 'translation' && base.langs) {
         back += '<div class="lqa-src">' + escapeHtml(base.langs.label) + '</div>';
       }
-      notes.push({
+      notes.push(withKeys({
         kind: category,
         deck,
         model: modelFor(category),
@@ -552,7 +658,7 @@
         back,
         tags: noteTags(category, base),
         label: word + ' → ' + group.list.map((i) => truncate(i.text, 20)).join(', ')
-      });
+      }, group.list));
     }
     return notes;
   }
@@ -561,41 +667,65 @@
   /* Anki communication                                                  */
   /* ================================================================== */
 
-  function sendNotes(notes, successMsg) {
+  function sendNotes(notes) {
     if (!notes.length) return;
     busy = true;
+    notes.forEach((n) => n.items.forEach((it) => delete it.error));
     renderTray();
     setStatus('Sending to Anki…');
-    chrome.runtime.sendMessage({ type: 'lqa:addNotes', notes }, (res) => {
+
+    const finish = (res, sendError) => {
       busy = false;
-      renderTray();
-      if (chrome.runtime.lastError || !res || !res.ok) {
-        const err = (res && res.error) || chrome.runtime.lastError?.message || 'Unknown error';
-        setStatus('');
-        showToast('<b>Anki error:</b> ' + escapeHtml(truncate(err, 220)) +
-          (res && res.hint ? '<br><small>' + escapeHtml(res.hint) + '</small>' : ''), 'error');
-        return;
+      setStatus('');
+      const failure = { ok: false, error: (res && res.error) || sendError || 'Unknown error', hint: res && res.hint };
+      const results = notes.map((_, i) => (res && res.ok && (res.results || [])[i]) || failure);
+
+      // Failed cards stay staged, marked with their error; the rest is done.
+      // (Anything staged while sending was under way is left alone.)
+      const done = new Set();
+      results.forEach((r, i) => {
+        const failed = !r.ok && !r.duplicate;
+        notes[i].items.forEach((it) => {
+          if (failed) it.error = r.error + (r.hint ? ' — ' + r.hint : '');
+          else done.add(it);
+        });
+      });
+      for (const [key, it] of staged) {
+        if (!done.has(it)) continue;
+        staged.delete(key);
+        if (key instanceof Element) key.classList.remove('lqa-on');
       }
-      const results = res.results || [];
+      renderTray();
+
       const ok = results.filter((r) => r.ok).length;
       const dups = results.filter((r) => !r.ok && r.duplicate).length;
-      const errs = results.filter((r) => !r.ok && !r.duplicate);
-      if (ok) showToast((successMsg || 'Added to Anki ✓') + ' (' + ok + ')');
+      const errs = results.length - ok - dups;
+      markAdded(results.flatMap((r, i) => (r.ok ? notes[i].keys : [])));
+      refreshAdded();
+      if (ok) showToast('Added to Anki ✓ (' + ok + ')', 'success');
       if (dups) showToast('Skipped ' + dups + ' duplicate card' + (dups > 1 ? 's' : ''), 'info');
-      if (errs.length) {
-        const first = errs[0];
-        showToast('<b>Failed:</b> ' + escapeHtml(truncate(first.error, 200)) +
-          (first.hint ? '<br><small>' + escapeHtml(first.hint) + '</small>' : ''), 'error');
+      if (errs) {
+        showToast('<b>' + errs + ' card' + (errs > 1 ? 's' : '') + ' not added.</b> See the errors in the panel.', 'error');
+        toggleTray(true);
       }
-      setStatus('');
-      if (!errs.length || ok) clearStaged();
-    });
+    };
+
+    try {
+      // page elements in `items` cannot be sent
+      const payload = notes.map(({ items, ...note }) => note);
+      chrome.runtime.sendMessage({ type: 'lqa:addNotes', notes: payload }, (res) => {
+        const err = chrome.runtime.lastError;
+        finish(res, err && err.message);
+      });
+    } catch {
+      finish(null, 'The extension was updated or reloaded: reload this page and try again.');
+    }
   }
 
   function addStagedToAnki() {
     const notes = buildNotesForItems([...staged.values()]);
     if (!notes.length) return;
-    sendNotes(notes, 'Added to Anki ✓');
+    sendNotes(notes);
   }
 
   /* ================================================================== */
@@ -625,13 +755,9 @@
     }
     item.text = item.text || text;
 
-    if (SETTINGS.immediateAdd) {
-      sendNotes(buildNotesForItems([item]), 'Added to Anki ✓');
-    } else {
-      stageLooseItem(item);
-      toggleTray(true);
-      showToast('Staged ' + (window.LQA_KIND_LABELS || {})[kind] + ': ' + escapeHtml(truncate(text, 40)));
-    }
+    stageLooseItem(item);
+    toggleTray(true);
+    showToast('Staged ' + (window.LQA_KIND_LABELS || {})[kind] + ': ' + escapeHtml(truncate(text, 40)));
     hideToolbar();
     try { document.getSelection().removeAllRanges(); } catch {}
   }

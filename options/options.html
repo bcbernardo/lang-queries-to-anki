@@ -64,8 +64,6 @@
     <section>
       <h2>Behavior</h2>
       <div class="checkboxes">
-        <label><input type="checkbox" id="immediateAdd">
-          Quick mode: add a card immediately on button click (no staging tray)</label>
         <label><input type="checkbox" id="allowDuplicates">
           Allow duplicate cards</label>
         <label><input type="checkbox" id="includePronunciation">
@@ -76,6 +74,14 @@
           Tag each note with its language(s) (<code>lang:en</code>, <code>lang:es</code>, …)</label>
         <label><input type="checkbox" id="siteTags">
           Also tag notes with the source site (<code>linguee</code>, <code>cambridge</code>, …)</label>
+      </div>
+      <div class="row">
+        <label for="nativeLang">Native language <small>(code)</small></label>
+        <input type="text" id="nativeLang" placeholder="none" spellcheck="false">
+      </div>
+      <div class="hint">
+        Gets no <code>lang:</code> tag, unless it is the card’s only language.
+        Leave empty to tag every language.
       </div>
       <div class="row">
         <label for="tags">Extra tags <small>(comma separated)</small></label>

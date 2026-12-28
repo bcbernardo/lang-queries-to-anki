@@ -26,7 +26,8 @@ filter everything in Anki’s browser instead of juggling decks.
 Language tags are detected per site: Linguee from the URL pair
 (`/english-spanish/…` → `lang:en` + `lang:es`), Cambridge from the dictionary
 path (`/dictionary/english-spanish/…` → `lang:en` + `lang:es`), Thesaurus.com
-is always `lang:en`.
+is always `lang:en`. Your native language (default: `pt`, change it in the
+settings) gets no tag unless it is the only language of the card.
 
 Extra touches:
 
@@ -39,7 +40,12 @@ Extra touches:
 - double-click any staged item in the tray to edit it before sending
 - auto tags: one per card type (`type:translation`, …), one per language
   (`lang:en`, `lang:es`, …), optional site tag, plus your own tags
-- quick mode (settings): add instantly on button click, no tray
+- nothing is sent to Anki before you review it in the tray; closing or leaving
+  a page with cards still staged asks for confirmation
+- cards that could not be added stay in the tray, in red with the error message,
+  so you can fix the problem and try again
+- results that already have a card show a green **✓** instead of ✚, in every
+  browser profile (see [Already-added marks](#already-added-marks))
 - works on **any website** in selection mode: select text → floating toolbar
   or right-click → *“Add … to Anki”* (cloze from the surrounding sentence, or
   a front-only word card)
@@ -91,7 +97,9 @@ it, click to stage, then open the bubble in the bottom-right corner and
 **Add to Anki**. Translations group into a (reversible) *word → translations*
 card; each phrase becomes its own reversible *phrase ↔ translation* card with
 the queried word bolded; examples become cloze cards with the queried term
-hidden.
+hidden. This includes each sentence pair from the unverified external sources.
+Translations in the *Examples* section go on a card of their own headword
+(e.g. *“touch base with sb.” → “falar com alguém”*).
 
 ### Thesaurus.com
 Browse a word. Synonyms and antonyms get ✚ buttons (sense-group labels are
@@ -110,6 +118,18 @@ Select any text → a small toolbar appears near the selection
 front-only card to fill in later), or use the right-click menu. On supported
 sites the toolbar can also stage the selection as a meaning/synonym/translation.
 
+## Already-added marks
+
+Once a translation, meaning, synonym, phrase or example is in Anki, its button
+turns into a green **✓** and a normal click no longer adds it (Shift+click
+does; Anki may still refuse the card unless *Allow duplicate cards* is on).
+
+The marks are derived from the notes in the configured deck, not from browser
+data. So they are the same in every browser profile that uses the same Anki
+collection and deck, they cover cards made with earlier versions, and they
+disappear if you delete the card. Open pages update when you return to them.
+While Anki is closed, each profile shows the marks it last saw.
+
 ## Settings
 
 Open the popup (toolbar icon) for a quick status check and site toggles, or
@@ -118,7 +138,8 @@ Open the popup (toolbar icon) for a quick status check and site toggles, or
 - AnkiConnect URL + connection test
 - the single deck every card goes to
 - note type per card kind (with autocomplete loaded from your Anki)
-- quick mode, duplicate handling, IPA on fronts, type/language/site tags,
+- duplicate handling, IPA on fronts, type/language/site tags,
+  native language,
   custom tags
 
 The deck is created on demand; note types must exist in Anki (`Basic`,
@@ -135,7 +156,8 @@ tests/
 
 jsdom-based unit + integration tests: adapters (realistic DOM fixtures for
 the three sites), note building/grouping, AnkiConnect field mapping, and a
-full UI pipeline run (badges → tray → add-note message).
+full UI pipeline run (badges → tray → add-note message), and already-added
+marks across two simulated browser profiles sharing one Anki.
 
 ```
 tools/make_icons.py   # regenerates icons/*.png (pure stdlib)

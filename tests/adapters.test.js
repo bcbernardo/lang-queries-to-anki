@@ -91,6 +91,38 @@ const lingueeHtml = `
   assert(phrases.every(p => !p.anchor.closest('.translation') || p.anchor.tagName === 'SPAN'), 'linguee: phrase anchor is the inline span');
 }
 
+// "Examples" section + unverified external sources
+{
+  const html = `<html><body><input id="queryinput" value="touch base">
+  <div id="dictionary"><div class="example_lines inexact"><h3>Examples:</h3>
+    <div class="lemma singleline"><h2 class="line lemma_desc"><span class="tag_lemma"><a class="dictLink">touch base with sb.</a></span></h2>
+      <div class="lemma_content">
+        <div class="translation"><span class="tag_trans"><a class="dictLink">conversar com alguém</a><span class="tag_type">v</span></span></div> ·
+        <span class="tag_trans"><a class="dictLink">falar com alguém</a></span>
+      </div></div>
+    <div class="lemma singleline"><h2 class="line lemma_desc"><a class="dictLink">touch base on sth.</a></h2>
+      <div class="lemma_content"><div class="translation"><a class="dictLink">falar com alguém</a></div></div></div>
+  </div></div>
+  <div id="result_container"><table><tbody>
+    <tr><td colspan="2">Unverified sources</td></tr>
+    <tr id="r1"><td>[...] that we will <b>touch</b> <b>base</b> with you. [...]<div class="source_url"><a href="#">lawatl.com</a></div></td>
+        <td>[...] que entraremos em <b>contato</b>. <a href="#">lawatl.com</a></td></tr>
+    <tr id="r2"><td>Please get in <b>touch</b> with us.</td><td>Entre em contato.</td></tr>
+    <tr id="r3"><td>Let's touch base soon.</td><td>Vamos conversar.</td></tr>
+  </tbody></table></div></body></html>`;
+  const { info } = run('linguee', html, 'https://www.linguee.com.br/portugues-ingles/search?source=auto&query=touch+base');
+  assert(info.langs.codes.join() === 'pt,en', 'linguee.com.br: languages from Portuguese names');
+  const tr = info.results.filter(r => r.kind === 'translation');
+  assert(tr.map(t => t.word + '=' + t.text).join('; ') ===
+    'touch base with sb.=conversar com alguém; touch base with sb.=falar com alguém; touch base on sth.=falar com alguém',
+    'linguee Examples: each translation carries its own headword');
+  assert(tr.every(t => !t.tags.length), 'linguee Examples: translation not repeated as a tag');
+  const ex = info.results.filter(r => r.kind === 'example');
+  assert(ex.length === 3 && ex.map(e => e.anchor.parentElement.id).join() === 'r1,r2,r3', 'linguee external: every sentence pair, no headings');
+  assert(ex[0].text === 'that we will {{c1::touch base}} with you.' && ex[0].extra === 'que entraremos em contato.', 'linguee external: clean sentence pair: ' + ex[0].text);
+  assert(ex[1].text.includes('{{c1::touch}}') && ex[2].text.includes('{{c1::touch base}}'), 'linguee external: highlighted match, else the query');
+}
+
 /* ------------------------------ Thesaurus ------------------------------ */
 const thesaurusHtml = `
 <html><body>

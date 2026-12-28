@@ -34,6 +34,7 @@ win.chrome = {
   },
   runtime: {
     sendMessage: (msg, cb) => {
+      if (msg.type === 'lqa:findAdded') { setTimeout(() => cb({ ok: true, added: [] }), 0); return; }
       sentMessages.push(msg);
       setTimeout(() => cb({ ok: true, results: (msg.notes || []).map((n) => ({ ok: true, noteId: 1234, label: n.label })) }), 0);
     },

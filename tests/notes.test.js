@@ -55,6 +55,23 @@ assert(!!cl && cl.deck === SETTINGS.deck && cl.model === 'Cloze', 'cloze note ma
 assert(cl.text === 'She said {{c1::hello}} and smiled at me.', 'cloze text preserved');
 assert(cl.extra.includes('<b>hello</b>') && cl.extra.includes('sonrió'), 'cloze extra has word + parallel sentence');
 
+// ---- native language is not tagged, unless it is the only one ----
+const langTagsOf = (...codes) => noteTags('translation', { langs: { codes } }).filter(t => t.startsWith('lang:')).join();
+assert(langTagsOf('pt', 'en') === 'lang:en' && langTagsOf('en', 'pt') === 'lang:en', 'no tag for the native language');
+assert(langTagsOf('pt') === 'lang:pt', 'native language tagged when it is the only one');
+SETTINGS.nativeLang = '';
+assert(langTagsOf('pt', 'en') === 'lang:pt,lang:en', 'no native language set: all tagged');
+SETTINGS.nativeLang = 'pt';
+
+// ---- translations of different headwords: one card each ----
+notes = buildNotesForItems([
+  { kind: 'translation', text: 'contatar', word: 'touch base' },
+  { kind: 'translation', text: 'falar com alguém', word: 'touch base with sb.' },
+  { kind: 'translation', text: 'conversar com alguém', word: 'touch base with sb.' }
+]);
+assert(notes.length === 2 && notes[1].front.includes('with sb.') && notes[1].back.includes('falar') && notes[1].back.includes('conversar') && !notes[0].back.includes('falar'),
+  'translations grouped per headword');
+
 // ---- Cambridge-style: meanings grouped, pos/ipa on front ----
 notes = buildNotesForItems([
   { kind: 'meaning', text: 'feeling pleasure', word: 'happy', pos: 'adjective', ipa: 'ˈhæp.i' },

@@ -30,11 +30,11 @@ async function save() {
   settings.ankiConnectUrl = $('#ankiUrl').value.trim() || LQA_DEFAULT_SETTINGS.ankiConnectUrl;
   settings.tags = $('#tags').value.trim();
   settings.allowDuplicates = $('#allowDuplicates').checked;
-  settings.immediateAdd = $('#immediateAdd').checked;
   settings.includePronunciation = $('#includePronunciation').checked;
   settings.typeTags = $('#typeTags').checked;
   settings.langTags = $('#langTags').checked;
   settings.siteTags = $('#siteTags').checked;
+  settings.nativeLang = $('#nativeLang').value.trim().toLowerCase();
   settings.deck = $('#deck').value.trim() || LQA_DEFAULT_SETTINGS.deck;
   LQA_SITES.forEach((site) => {
     settings.enabledSites[site.id] = $('#site-' + site.id).checked;
@@ -56,11 +56,11 @@ function render() {
   $('#ankiUrl').value = settings.ankiConnectUrl;
   $('#tags').value = settings.tags;
   $('#allowDuplicates').checked = !!settings.allowDuplicates;
-  $('#immediateAdd').checked = !!settings.immediateAdd;
   $('#includePronunciation').checked = !!settings.includePronunciation;
   $('#typeTags').checked = !!settings.typeTags;
   $('#langTags').checked = !!settings.langTags;
   $('#siteTags').checked = !!settings.siteTags;
+  $('#nativeLang').value = settings.nativeLang;
   $('#deck').value = settings.deck;
 
   const sites = $('#siteToggles');

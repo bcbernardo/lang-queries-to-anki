@@ -36,7 +36,11 @@
     dutch: 'nl', polish: 'pl', portuguese: 'pt', russian: 'ru', japanese: 'ja',
     chinese: 'zh', slovenian: 'sl', swedish: 'sv', danish: 'da', slovak: 'sk',
     czech: 'cs', greek: 'el', hungarian: 'hu', romanian: 'ro', turkish: 'tr',
-    bulgarian: 'bg', finnish: 'fi', estonian: 'et', latvian: 'lv', lithuanian: 'lt'
+    bulgarian: 'bg', finnish: 'fi', estonian: 'et', latvian: 'lv', lithuanian: 'lt',
+    // Portuguese names, as in linguee.com.br/portugues-ingles/
+    portugues: 'pt', ingles: 'en', espanhol: 'es', frances: 'fr', alemao: 'de',
+    italiano: 'it', holandes: 'nl', polones: 'pl', russo: 'ru', japones: 'ja',
+    chines: 'zh'
   };
 
   /** Language code for a (possibly hyphenated) language name, or null. */
@@ -92,6 +96,42 @@
     return langsInfo([m[1], m[2]]);
   }
 
+  /** Headword (e.g. "touch base with sb.") that an entry of the "Examples"
+      section belongs to: the closest lemma header preceding the link. */
+  function exampleHeadword(section, link) {
+    let head = '';
+    for (const desc of section.querySelectorAll('.lemma_desc')) {
+      if (!(desc.compareDocumentPosition(link) & 4 /* FOLLOWING */)) break;
+      head = cleanInline((desc.querySelector('a.dictLink') || desc).textContent);
+    }
+    return head;
+  }
+
+  const DOMAIN_ONLY = /^[\w-]+(\.[\w-]+)+(\/\S*)?$/;
+
+  /** Sentence in a cell of the external sources table, without the link to
+      its source and the "[...]" marks around it. */
+  function externalSentence(cell) {
+    const copy = cell.cloneNode(true);
+    copy.querySelectorAll('[class*="source_url"], .lqa-badge, script, style').forEach((el) => el.remove());
+    copy.querySelectorAll('a').forEach((a) => {
+      if (DOMAIN_ONLY.test(cleanInline(a.textContent))) a.remove();
+    });
+    return cleanInline(copy.textContent)
+      .replace(/^(\[(\.{3}|…)\]\s*)+|(\s*\[(\.{3}|…)\])+$/g, '');
+  }
+
+  /** Highlighted query match; adjacent highlighted words count as one. */
+  function highlighted(cell, sentence) {
+    let target = '';
+    for (const b of cell.querySelectorAll('b, strong')) {
+      const next = cleanInline(target + ' ' + b.textContent);
+      if (!sentence.includes(next)) break;
+      target = next;
+    }
+    return target;
+  }
+
   const linguee = {
     id: 'linguee',
     label: 'Linguee',
@@ -114,19 +154,25 @@
         // ignore the lemma headers (the source-side entries themselves) and
         // the phrase/example lines (handled separately below)
         if (link.closest('.lemma_desc')) return;
-        if (link.closest('.example_lines, span.example, .example_lines_container')) return;
+        // …except the "Examples" section, whose entries are longer lemmas
+        // ("touch base with sb.") followed by their own translations
+        const section = link.closest('.example_lines.inexact');
+        if (link.closest(section ? '.example' : '.example_lines, span.example, .example_lines_container')) return;
         const text = link.textContent.trim();
         if (!text) return;
+        const itemWord = (section && exampleHeadword(section, link)) || headword;
         const anchor = link.closest('.translation') || link.closest('tr') || link;
         const field = anchor.querySelector('.lemma_field');
         const fieldName = field ? field.textContent.trim() : '';
-        const key = text.toLowerCase() + '|' + fieldName.toLowerCase();
+        const key = text.toLowerCase() + '|' + fieldName.toLowerCase() +
+          (section ? '|' + itemWord.toLowerCase() : '');
         if (seenTranslations.has(key)) return;
         seenTranslations.add(key);
 
         const tags = [];
         if (fieldName) tags.push(fieldName);
         anchor.querySelectorAll('.tag_c, .tag_s, .tag_w, .tag_trans').forEach((t) => {
+          if (t.contains(link)) return; // wraps the translation itself
           const v = t.textContent.trim();
           if (v && !tags.includes(v)) tags.push(v);
         });
@@ -135,7 +181,7 @@
           kind: 'translation',
           text,
           tags,
-          word: headword,
+          word: itemWord,
           langs,
           anchor
         });
@@ -203,6 +249,30 @@
           word: headword,
           langs,
           anchor: ex
+        });
+      });
+
+      // External ("unverified") sources: one table row per sentence pair,
+      // with the query's language in the first cell
+      doc.querySelectorAll('#result_container tr').forEach((row) => {
+        const cells = [...row.cells]
+          .map((el) => ({ el, text: externalSentence(el) }))
+          .filter((c) => c.text);
+        if (cells.length < 2) return;
+        const [src, dst] = cells;
+        const key = src.text.toLowerCase() + '|' + dst.text.toLowerCase();
+        if (seenExamples.has(key)) return;
+        seenExamples.add(key);
+
+        const target = highlighted(src.el, src.text) || h.findWordIn(src.text, headword);
+        results.push({
+          kind: 'example',
+          text: h.buildCloze(src.text, target, headword),
+          extra: dst.text,
+          tags: ['external'],
+          word: headword,
+          langs,
+          anchor: src.el
         });
       });
 

@@ -1,0 +1,209 @@
+// "Already in Anki" marks: real service worker + real content script, with
+// several browser profiles (separate storage) sharing one fake Anki.
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const { JSDOM } = require('jsdom');
+const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
+let pass = 0, fail = 0;
+const assert = (cond, msg) => { if (cond) { pass++; console.log('ok  -', msg); } else { fail++; console.error('FAIL:', msg); } };
+const wait = (ms = 60) => new Promise((r) => setTimeout(r, ms));
+
+const anki = { online: true, nextId: 1000, notes: new Map(), edited: new Set(), fetched: 0 };
+async function fakeFetch(_url, { body }) {
+  if (!anki.online) throw new Error('ECONNREFUSED');
+  const { action, params } = JSON.parse(body);
+  const run = {
+    createDeck: () => 1,
+    modelFieldNames: () => (params.modelName === 'Cloze' ? ['Text', 'Extra'] : ['Front', 'Back']),
+    addNote: () => { if (anki.reject && anki.reject.test(JSON.stringify(params.note.fields))) throw new Error('cannot <b>create</b> note'); anki.notes.set(++anki.nextId, params.note.fields); return anki.nextId; },
+    findNotes: () => {
+      if (!params.query.startsWith('"deck:Language Learning"')) throw new Error('bad query ' + params.query);
+      return [...anki.notes.keys()].filter((id) => !/edited:\d+$/.test(params.query) || anki.edited.has(id));
+    },
+    notesInfo: () => params.notes.map((id) => {
+      anki.fetched++;
+      const f = anki.notes.get(id);
+      return f ? { noteId: id, fields: Object.fromEntries(Object.entries(f).map(([k, value], order) => [k, { value, order }])) } : {};
+    })
+  }[action];
+  let result = null, error = null;
+  try { result = run(); } catch (e) { error = e.message; }
+  return { ok: true, json: async () => ({ result, error }) };
+}
+
+function newProfile(sync = {}) {
+  const local = {};
+  let handler;
+  const noop = { addListener() {} };
+  const ctx = vm.createContext({
+    console, URL, setTimeout, fetch: fakeFetch,
+    chrome: {
+      storage: {
+        sync: { get: async () => sync },
+        local: { get: async (k) => (k in local ? { [k]: JSON.parse(local[k]) } : {}), set: async (o) => { for (const k in o) local[k] = JSON.stringify(o[k]); } }
+      },
+      runtime: { onInstalled: noop, onMessage: { addListener: (f) => (handler = f) } },
+      contextMenus: { onClicked: noop }
+    }
+  });
+  ctx.self = ctx;
+  ctx.importScripts = () => vm.runInContext(read('common/defaults.js'), ctx);
+  vm.runInContext(read('background/service-worker.js'), ctx);
+  return { sync, send: (msg, cb) => handler(JSON.parse(JSON.stringify(msg)), {}, cb) };
+}
+
+const HTML = `<html><body><input id="queryinput" value="hello">
+<div class="translation" id="t1"><a class="dictLink">hola</a><span class="tag_c">colloquial</span></div>
+<div class="translation" id="t2"><a class="dictLink">buenos días &amp; «co»</a></div>
+<div class="example_lines"><span class="example" id="p1"><a class="dictLink">say hello to sb</a><span class="tag_line"><span class="line">saludar a algn</span></span></span></div>
+<div class="example" id="e1"><div class="text">She said "<b>hello</b>" &amp; didn't smile.</div><div class="text">Ella dijo hola.</div></div>
+</body></html>`;
+
+async function openPage(profile, url = 'https://www.linguee.com/english-spanish/search?query=hello', html = HTML) {
+  const win = new JSDOM(html, { url, pretendToBeVisual: true, runScripts: 'dangerously' }).window;
+  win.chrome = {
+    storage: { sync: { get: async () => profile.sync }, onChanged: { addListener() {} } },
+    runtime: { sendMessage: profile.send, onMessage: { addListener() {} } }
+  };
+  ['common/defaults.js', 'content/adapters.js', 'content/main.js'].forEach((f) => win.eval(read(f)));
+  await wait();
+  const badge = (id) => win.document.querySelector('#' + id + ' .lqa-badge');
+  return {
+    win, badge,
+    marks: () => [...win.document.querySelectorAll('.lqa-badge.lqa-added')].map((b) => b.parentElement.id).join(),
+    click: (id, shiftKey = false) => badge(id).dispatchEvent(new win.MouseEvent('click', { bubbles: true, shiftKey })),
+    count: () => Number(win.document.querySelector('.lqa-count').textContent),
+    add: async () => { win.document.querySelector('.lqa-add').click(); await wait(); }
+  };
+}
+
+(async () => {
+  const A = newProfile();
+  const B = newProfile();
+  const idle = await openPage(B); // open in profile B before anything is added
+  let page = await openPage(A);
+  assert(page.marks() === '', 'nothing marked at first');
+
+  page.click('t1'); page.click('p1'); page.click('e1');
+  await page.add();
+  assert(anki.notes.size === 3, '3 cards added');
+  assert(page.marks() === 't1,p1,e1', 'marked right after adding: ' + page.marks());
+  assert(![...anki.notes.values()].some((f) => JSON.stringify(f).includes('data-lqa-key')), 'unedited cards carry no extra marker');
+
+  page.click('t1');
+  assert(page.count() === 0, 'click on an added result does not stage it');
+  page.click('t1', true);
+  assert(page.count() === 1, 'Shift+click stages it anyway');
+
+  assert((await openPage(A)).marks() === 't1,p1,e1', 'marks survive a new session');
+  assert((await openPage(B)).marks() === 't1,p1,e1', 'marks appear in another profile');
+  idle.win.dispatchEvent(new idle.win.Event('focus'));
+  await wait(250);
+  assert(idle.marks() === 't1,p1,e1', 'page already open in another profile updates on focus');
+  assert((await openPage(newProfile())).marks() === 't1,p1,e1', 'marks appear in a brand-new profile');
+
+  const fetchedBefore = anki.fetched;
+  await openPage(A);
+  assert(anki.fetched === fetchedBefore, 'known notes are not fetched again');
+
+  assert((await openPage(A, 'https://www.linguee.com/english-portuguese/search?query=hello')).marks() === 'e1',
+    'same words in another language pair are not marked');
+
+  anki.online = false;
+  assert((await openPage(B)).marks() === 't1,p1,e1', 'cached marks while Anki is closed');
+  anki.online = true;
+
+  // text edited in the tray before sending is still recognised
+  page = await openPage(A);
+  page.click('t2');
+  const span = page.win.document.querySelector('.lqa-item-text');
+  span.textContent = 'something else';
+  span.dispatchEvent(new page.win.FocusEvent('blur'));
+  await page.add();
+  assert([...anki.notes.values()].pop().Back.includes('something else'), 'edited text was sent');
+  assert((await openPage(B)).marks() === 't1,t2,p1,e1', 'edited card still marks its source result');
+
+  // deletion / edit in Anki
+  anki.notes.delete([...anki.notes].find(([, f]) => f.Text)[0]);
+  const [phraseId, phrase] = [...anki.notes].find(([, f]) => /say/.test(f.Front || ''));
+  phrase.Front = '<div class="lqa-word">other</div>';
+  anki.edited.add(phraseId);
+  const after = (await openPage(B)).marks();
+  assert(after === 't1,t2', 'deleted and changed cards lose their marks: ' + after);
+
+  // Always staged first, even with the removed "quick mode" still stored;
+  // Anki failure must not mark; double click on Add adds once
+  const Q = newProfile({ immediateAdd: true });
+  anki.notes.clear();
+  page = await openPage(Q);
+  const asksOnClose = () => !page.win.dispatchEvent(new page.win.Event('beforeunload', { cancelable: true }));
+  assert(!asksOnClose(), 'closing without staged cards does not ask');
+  page.click('t1');
+  await wait();
+  assert(anki.notes.size === 0 && page.count() === 1, 'click only stages, nothing is sent');
+  assert(asksOnClose(), 'closing with staged cards asks for confirmation');
+  anki.online = false;
+  await page.add();
+  assert(page.marks() === '' && page.count() === 1 && asksOnClose(), 'failed add is not marked and stays staged');
+  anki.online = true;
+  page.win.document.querySelector('.lqa-add').click();
+  await page.add();
+  assert(anki.notes.size === 1 && page.marks() === 't1', 'double click on Add adds one card');
+  assert(!asksOnClose(), 'closing after adding does not ask');
+
+  // Partial failure: only the failed cards stay staged, with their error
+  anki.notes.clear();
+  page = await openPage(A);
+  const failed = () => [...page.win.document.querySelectorAll('.lqa-item-failed')];
+  page.click('t1'); page.click('t2'); page.click('p1'); page.click('e1');
+  anki.reject = /hola/; // the card grouping t1 and t2, and the example
+  await page.add();
+  assert(anki.notes.size === 1 && page.marks() === 'p1', 'partial failure: the good card is added');
+  assert(page.count() === 3 && failed().length === 3, 'failed cards stay staged, in red');
+  assert(failed().every((li) => li.querySelector('.lqa-item-error').textContent === 'Not added: cannot <b>create</b> note'), 'each with its error message, escaped');
+  assert(!page.win.document.querySelector('.lqa-tray').hidden, 'tray is open to show it');
+  anki.reject = null;
+  page.click('t1'); page.click('t1');
+  assert(failed().length === 2, 'staging again clears the old error');
+  await page.add();
+  assert(anki.notes.size === 3 && page.count() === 0 && page.marks() === 't1,t2,p1,e1', 'retry adds them and empties the tray');
+
+  // the extension was reloaded under an open page
+  anki.notes.clear();
+  page = await openPage(A);
+  page.click('t1');
+  page.win.chrome.runtime.sendMessage = () => { throw new Error('Extension context invalidated.'); };
+  await page.add();
+  assert(failed().length === 1 && /reload this page/.test(failed()[0].textContent) && !page.win.document.querySelector('.lqa-add').disabled, 'stale page: error shown, not stuck sending');
+
+  // Cambridge meanings under different headwords, grouped into one card
+  anki.notes.clear();
+  const camUrl = 'https://dictionary.cambridge.org/dictionary/english/happy';
+  const cam = `<html><body><div class="entry"><span class="hw">happy</span><div class="def-block" id="m1"><div class="def">feeling pleasure</div></div></div>
+    <div class="entry"><span class="hw">happy hour</span><div class="def-block" id="m2"><div class="def">a time of cheap drinks</div></div></div></body></html>`;
+  page = await openPage(A, camUrl, cam);
+  page.click('m1'); page.click('m2');
+  await page.add();
+  assert((await openPage(B, camUrl, cam)).marks() === 'm1,m2', 'every meaning in a grouped card is marked');
+
+  // Linguee "Examples" section and external sources
+  anki.notes.clear();
+  const tbUrl = 'https://www.linguee.com.br/portugues-ingles/search?source=auto&query=touch+base';
+  const tb = `<html><body><input id="queryinput" value="touch base">
+    <div class="translation" id="x0"><a class="dictLink">contatar</a></div>
+    <div class="example_lines inexact"><h2 class="lemma_desc"><a class="dictLink">touch base with sb.</a></h2>
+      <span id="x1"><a class="dictLink">falar com alguém</a></span></div>
+    <div id="result_container"><table><tr><td id="x2">We will <b>touch base</b> with you.</td><td>Entraremos em contato.</td></tr></table></div></body></html>`;
+  page = await openPage(A, tbUrl, tb);
+  page.click('x0'); page.click('x1'); page.click('x2');
+  await page.add();
+  assert(anki.notes.size === 3, 'translation, Examples entry and external sentence become 3 cards');
+  page = await openPage(B, tbUrl, tb);
+  assert(page.marks() === 'x0,x1,x2', 'and all are marked: ' + page.marks());
+  await wait(900); // our own badges trigger a rescan
+  assert(page.win.document.querySelectorAll('.lqa-badge').length === 3, 'rescan adds no second badge');
+
+  console.log(`\n${pass} passed, ${fail} failed`);
+  process.exit(fail ? 1 : 0);
+})().catch((e) => { console.error('CRASH:', e); process.exit(1); });

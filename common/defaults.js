@@ -35,10 +35,10 @@
     },
     tags: 'lang-queries',
     allowDuplicates: false,
-    immediateAdd: false,
     includePronunciation: true,
     typeTags: true,   // type:meaning | type:synonym | type:cloze | type:translation | type:word
     langTags: true,   // lang:en, lang:es, … (site-dependent)
+    nativeLang: 'pt', // no lang: tag for it, unless it is the only language; '' = none
     siteTags: false   // linguee | thesaurus | cambridge
   };
 
@@ -84,5 +84,83 @@
       }
     }
     return out;
+  };
+
+  /* ---------------------------------------------------------------- */
+  /* Result keys: recognise results that already are in Anki           */
+  /* ---------------------------------------------------------------- */
+
+  // Anki itself is the record of what was added: it is the only store that
+  // all browser profiles share. A key is computed both from a result on the
+  // page (lqaItemKey) and from the HTML of an existing note (lqaNoteKeys);
+  // equal keys mean "this result already has a card".
+
+  const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+
+  /** HTML → comparable plain text (no DOM: also runs in the service worker). */
+  function plain(html) {
+    return String(html || '')
+      .replace(/<br\s*\/?>/gi, ' ')
+      .replace(/<[^>]*>/g, '')
+      .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => {
+        if (e[0] !== '#') return ENTITIES[e.toLowerCase()] || m;
+        const code = /^#x/i.test(e) ? parseInt(e.slice(2), 16) : Number(e.slice(1));
+        return code <= 0x10ffff ? String.fromCodePoint(code) : m;
+      })
+      .normalize('NFC')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+  }
+
+  /** Short stable hash (cyrb53) of already normalised key parts. */
+  function hashKey(...parts) {
+    const s = parts.join('\u0001');
+    let a = 0xdeadbeef;
+    let b = 0x41c6ce57;
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i);
+      a = Math.imul(a ^ c, 2654435761);
+      b = Math.imul(b ^ c, 1597334677);
+    }
+    a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+    b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+    return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
+  }
+
+  // item.text is HTML for cloze items and plain text for all others
+  const plainText = (s) => plain(String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;'));
+
+  /** Key of a result found on a page. */
+  global.lqaItemKey = function (item) {
+    if (item.kind === 'example' || item.kind === 'cloze') return hashKey('cloze', plain(item.text));
+    const pair = plainText(item.langs && item.langs.label);
+    if (item.kind === 'phrase') return hashKey('front', pair, plainText(item.text));
+    if (item.kind === 'word') return hashKey('front', '', plainText(item.text));
+    return hashKey('list', item.kind === 'translation' ? pair : '', plainText(item.word), plainText(item.text));
+  };
+
+  /** Keys of all results contained in a note, given its field values. */
+  global.lqaNoteKeys = function (fields) {
+    const keys = new Set();
+    const html = fields.join('\n');
+    const first = (re) => plain((html.match(re) || [])[1]);
+
+    // explicit keys, stored when the content alone would not match
+    for (const m of html.matchAll(/data-lqa-key="([a-z0-9]+)"/g)) keys.add(m[1]);
+
+    for (const f of fields) {
+      if (/\{\{c\d+::/.test(f)) keys.add(hashKey('cloze', plain(f)));
+    }
+    const word = first(/class="lqa-word"[^>]*>([\s\S]*?)<\/div>/);
+    if (word) {
+      const pair = first(/class="lqa-src"[^>]*>([\s\S]*?)<\/div>/);
+      const items = [...html.matchAll(/<li[^>]*>([\s\S]*?)<\/li>/g)];
+      if (!items.length) keys.add(hashKey('front', pair, word));
+      for (const m of items) {
+        keys.add(hashKey('list', pair, word, plain(m[1].replace(/<small[\s\S]*?<\/small>/g, ''))));
+      }
+    }
+    return [...keys];
   };
 })(typeof self !== 'undefined' ? self : globalThis);
