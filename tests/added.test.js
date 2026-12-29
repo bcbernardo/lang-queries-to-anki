@@ -226,6 +226,22 @@ async function openPage(profile, url = 'https://www.linguee.com/english-spanish/
   await page.add();
   assert((await openPage(B, camUrl, cam)).marks() === 'm1,m2', 'every meaning in a grouped card is marked');
 
+  // Thesaurus.com: buttons inside the word chips, which are links
+  anki.notes.clear();
+  const thUrl = 'https://www.thesaurus.com/browse/happy';
+  const th = `<html><body><h1>happy</h1><div class="definition" id="h1">in high spirits</div><div><b>Synonyms</b>
+    <a class="synonym-antonym-word-chip" id="h2" href="/browse/glad">glad</a></div><p class="txt-example" id="h3">A <strong>happy</strong> dream.</p></body></html>`;
+  page = await openPage(A, thUrl, th);
+  let followed = 0;
+  page.win.document.addEventListener('click', () => followed++);
+  page.click('h1'); page.click('h2'); page.click('h3');
+  assert(page.badge('h2').parentElement.lastChild === page.badge('h2') && page.count() === 3 && followed === 0, 'chip button comes after the word and does not follow the link');
+  await page.add();
+  assert(anki.notes.size === 3 && [...anki.notes.values()].some((f) => (f.Extra || '').startsWith('in high spirits<br>')), 'definition, synonym and example become 3 cards');
+  await wait(900); // rescan: our buttons must not change the texts read
+  assert(page.win.document.querySelectorAll('.lqa-badge').length === 3, 'thesaurus: rescan adds no second badge');
+  assert((await openPage(B, thUrl, th)).marks() === 'h1,h2,h3', 'and all are marked');
+
   // Linguee "Examples" section and external sources
   anki.notes.clear();
   const tbUrl = 'https://www.linguee.com.br/portugues-ingles/search?source=auto&query=touch+base';

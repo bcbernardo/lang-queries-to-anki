@@ -110,9 +110,11 @@ Translations in the *Examples* section go on a card of their own headword
 (e.g. *“touch base with sb.” → “falar com alguém”*).
 
 ### Thesaurus.com
-Browse a word. Synonyms and antonyms get ✚ buttons (sense-group labels are
-kept as small hints on the card). Example sentences, when present, become
-cloze cards.
+Browse a word. Synonyms and antonyms get ✚ buttons inside their chips (the
+definition of their sense is kept as a small hint on the card), and so does each
+definition, for *word → meanings* cards. Example sentences become cloze cards
+with the word in bold hidden, and all the definitions on the page, separated by
+slashes, in the introduction field (see Linguee above).
 
 ### dictionary.cambridge.org
 Look up a word in the English dictionary. Each definition block and each

@@ -7,7 +7,7 @@ const assert = (cond, msg) => { if (cond) { pass++; console.log('ok  -', msg); }
 // live helper code from main.js
 const src = fs.readFileSync(root + '/content/main.js', 'utf8');
 eval(src.slice(src.indexOf('function escapeHtml'), src.indexOf('const HELPERS')));
-const HELPERS = { cleanText, findWordIn, buildCloze };
+const HELPERS = { cleanText, findWordIn, buildCloze, clozeSpans };
 
 // adapters (they register on globalThis)
 eval(fs.readFileSync(root + '/content/adapters.js', 'utf8'));
@@ -184,6 +184,29 @@ const thesaurusHtml = `
   assert(ant.length === 1 && ant[0].text === 'sad', 'thesaurus: antonyms captured');
   const ex = info.results.filter(r => r.kind === 'example');
   assert(ex.length === 1 && ex[0].text.includes('{{c1::happy}}'), 'thesaurus: example clozed');
+}
+
+// current layout: definitions, word chips and .txt-example paragraphs
+{
+  const chip = (id, w) => `<li><a id="${id}" class="synonym-antonym-word-chip" href="/browse/${w}">${w}</a></li>`;
+  const html = `<html><body><h1>run</h1><a href="#s">Synonyms &amp; Antonyms</a>
+  <section><div class="definition" id="d1"><span>NOUN</span><p>journey</p></div>
+    <div><h3>Synonyms</h3><p>STRONGEST</p><ul>${chip('c1', 'race')}${chip('c2', 'joy ride')}</ul></div></section>
+  <section><span>verb</span><div class="definition" id="d2">move rapidly, <!-- -->flowingly</div>
+    <div><h3>Synonyms</h3><ul>${chip('c3', 'race')}</ul></div>
+    <div><h3>Antonyms</h3><ul>${chip('c4', 'stop')}</ul></div></section>
+  <h2>Example Sentences</h2>
+  <p class="txt-example" id="x1">He "<strong>ran</strong>" and she <strong>ran</strong> &amp; Iran won.</p>
+  <p class="txt-example" id="x2">A long run ahead.</p></body></html>`;
+  const { info } = run('thesaurus', html, 'https://www.thesaurus.com/browse/run');
+  const show = (kind) => info.results.filter(r => r.kind === kind).map(r => `${r.anchor.id}=${r.text} (${r.tags})`).join('; ');
+  assert(show('meaning') === 'd1=journey (noun); d2=move rapidly, flowingly (verb)', 'thesaurus: definitions as meanings: ' + show('meaning'));
+  assert(show('synonym') === 'c1=race (journey); c2=joy ride (journey); c3=race (move rapidly, flowingly)', 'thesaurus: synonym chips with their sense: ' + show('synonym'));
+  assert(show('antonym') === 'c4=stop (move rapidly, flowingly)', 'thesaurus: chips under Antonyms are antonyms');
+  const ex = info.results.filter(r => r.kind === 'example');
+  assert(ex[0].text === 'He &quot;{{c1::ran}}&quot; and she {{c1::ran}} &amp; Iran won.', 'thesaurus: every <strong> hidden: ' + ex[0].text);
+  assert(ex[1].text === 'A long {{c1::run}} ahead.', 'thesaurus: headword hidden when nothing is marked');
+  assert(ex[0].intro === 'journey / move rapidly, flowingly', 'thesaurus: definitions as cloze introduction');
 }
 
 /* ------------------------------ Cambridge ------------------------------ */

@@ -16,9 +16,10 @@
  *                         // is the *cloze text* built with helpers.cloze)
  *   tags: [],             // small labels (region, register, sense group…)
  *   extra,                // secondary info (definition for examples, etc.)
- *   intro,                // cloze only: the hidden expression in the other language
+ *   intro,                // cloze only: hint, e.g. the expression in the other language
  *   word, pos, ipa,       // headword info captured at scan time
- *   anchor: Element       // element to decorate
+ *   anchor: Element,      // element to decorate
+ *   inside                // put the button inside the anchor even if it is a link
  * }
  *
  * Selectors intentionally come in multiple flavours per site so the
@@ -151,9 +152,9 @@
     return { text: text + marked.slice(last), marks };
   }
 
-  /** Most likely cloze: the strongest highlighted word, together with
-      adjacent words that are highlighted (almost) as strongly. */
-  function bestMark({ text, marks }) {
+  /** The strongest highlighted words, each together with adjacent words that
+      are highlighted (almost) as strongly. */
+  function strongestRuns({ text, marks }) {
     const top = Math.max(0, ...marks.map((m) => m.weight));
     const runs = [];
     for (const m of marks) {
@@ -167,7 +168,12 @@
         runs.push({ start: m.start, end: m.end, score: m.weight, top: m.weight });
       }
     }
-    return runs.filter((r) => r.top === top).sort((a, b) => b.score - a.score)[0] || null;
+    return runs.filter((r) => r.top === top);
+  }
+
+  /** Most likely cloze. */
+  function bestMark(side) {
+    return strongestRuns(side).sort((a, b) => b.score - a.score)[0] || null;
   }
 
   // "somebody / something" slots in dictionary entries ("touch base with sb.")
@@ -406,6 +412,93 @@
     return '';
   }
 
+  const POS_LABEL = /^(noun|verb|adjective|adverb|pronoun|preposition|conjunction|interjection|determiner|article|phrase|idiom)s?$/i;
+  const LIST_LABEL = /^(synonym|antonym)s:?$/i;
+
+  /** Non-empty text nodes under an element, without our own buttons. */
+  function textNodes(root) {
+    const doc = root.ownerDocument;
+    const walker = doc.createTreeWalker(root, 4 /* SHOW_TEXT */);
+    const out = [];
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      if (node.data.trim() && !node.parentElement.closest('.lqa-badge, .lqa-ui-root, script, style, svg')) out.push(node);
+    }
+    return out;
+  }
+
+  const precedes = (a, b) => !!(a.compareDocumentPosition(b) & 4 /* FOLLOWING */);
+  const lastBefore = (list, el) => list.filter((x) => precedes(x.node, el)).pop();
+
+  /** 'synonym' or 'antonym', from the label of the block a chip is in. */
+  function chipKind(chip, labels) {
+    for (let el = chip.parentElement; el; el = el.parentElement) {
+      const m = cleanInline(el.getAttribute('aria-label')).match(LIST_LABEL);
+      if (m) return m[1].toLowerCase();
+      const here = labels.filter((l) => el.contains(l.node));
+      const label = lastBefore(here, chip);
+      if (label) return label.kind;
+    }
+    return null;
+  }
+
+  /** Results of the current layout: senses with a definition and word chips,
+      and example sentences. */
+  function thesaurusSenses(doc, h, headword) {
+    const results = [];
+    const texts = textNodes(doc.body).map((node) => ({ node, text: cleanInline(node.data) }));
+    const posLabels = texts.filter((t) => POS_LABEL.test(t.text));
+    const listLabels = texts
+      .filter((t) => LIST_LABEL.test(t.text))
+      .map((t) => ({ node: t.node, kind: t.text.match(LIST_LABEL)[1].toLowerCase() }));
+
+    const senses = [];
+    doc.querySelectorAll('div.definition').forEach((el) => {
+      const text = cleanInline(textNodes(el)
+        .map((n) => n.data)
+        .filter((t) => !POS_LABEL.test(t.trim()))
+        .join(''));
+      if (!text) return;
+      const pos = posLabels.find((l) => el.contains(l.node)) || lastBefore(posLabels, el);
+      senses.push({ node: el, text });
+      results.push({
+        kind: 'meaning',
+        text,
+        // a tag, not `pos`: one card can hold noun and verb meanings
+        tags: pos ? [pos.text.toLowerCase()] : [],
+        word: headword,
+        anchor: el
+      });
+    });
+
+    doc.querySelectorAll('.synonym-antonym-word-chip').forEach((chip) => {
+      const text = cleanInline(textNodes(chip).map((n) => n.data).join(''));
+      const kind = text && chipKind(chip, listLabels);
+      if (!kind) return;
+      const sense = lastBefore(senses, chip);
+      results.push({ kind, text, tags: sense ? [sense.text] : [], word: headword, anchor: chip, inside: true });
+    });
+
+    const intro = [...new Set(senses.map((s) => s.text))].join(' / ');
+    doc.querySelectorAll('.txt-example').forEach((el) => {
+      const sentence = exampleSentence(el);
+      if (!sentence.text) return;
+      const marks = strongestRuns(sentence);
+      results.push({
+        kind: 'example',
+        text: marks.length
+          ? h.clozeSpans(sentence.text, marks)
+          : h.buildCloze(sentence.text, h.findWordIn(sentence.text, headword), headword),
+        extra: '',
+        intro,
+        tags: [],
+        word: headword,
+        anchor: el
+      });
+    });
+    return results;
+  }
+
   const thesaurus = {
     id: 'thesaurus',
     label: 'Thesaurus.com',
@@ -418,6 +511,11 @@
       const langs = langsInfo(['english']); // Thesaurus.com is English-only
       const h1 = doc.querySelector('h1');
       const headword = h1 ? thesaurusHeadword(h1) : '';
+
+      const current = thesaurusSenses(doc, h, headword);
+      if (current.length) return { word: headword, langs, results: current };
+
+      // older layouts
       const seen = new Set();
 
       const collect = (listSelector, kind) => {

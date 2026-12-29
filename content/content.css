@@ -42,6 +42,12 @@
   transform: scale(1.15);
 }
 
+/* word chips on Thesaurus.com */
+.synonym-antonym-word-chip > .lqa-badge {
+  flex: none;
+  margin: 0 0 0 5px;
+}
+
 /* result already has a card in Anki */
 .lqa-badge.lqa-added {
   opacity: 1;

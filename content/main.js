@@ -111,6 +111,17 @@
     return null;
   }
 
+  /** Sentence with the given { start, end } spans hidden, all at once. */
+  function clozeSpans(sentence, spans) {
+    let html = '';
+    let last = 0;
+    for (const { start, end } of spans) {
+      html += escapeHtml(sentence.slice(last, start)) + '{{c1::' + escapeHtml(sentence.slice(start, end)) + '}}';
+      last = end;
+    }
+    return html + escapeHtml(sentence.slice(last));
+  }
+
   /**
    * Build the Text field for a cloze card. If `target` cannot be located in
    * the sentence, fall back to appending the clozed headword below the
@@ -122,13 +133,7 @@
     if (!sentence) return null;
     if (target) {
       const i = at >= 0 ? at : sentence.indexOf(target);
-      if (i >= 0) {
-        return (
-          escapeHtml(sentence.slice(0, i)) +
-          '{{c1::' + escapeHtml(target) + '}}' +
-          escapeHtml(sentence.slice(i + target.length))
-        );
-      }
+      if (i >= 0) return clozeSpans(sentence, [{ start: i, end: i + target.length }]);
     }
     if (fallbackWord) {
       return escapeHtml(sentence) + '<br><br>{{c1::' + escapeHtml(fallbackWord) + '}}';
@@ -136,7 +141,7 @@
     return escapeHtml(sentence);
   }
 
-  const HELPERS = { cleanText, findWordIn, buildCloze };
+  const HELPERS = { cleanText, findWordIn, buildCloze, clozeSpans };
 
   /** Text with the (inflection-tolerant) occurrence of `word` bolded. */
   function boldWordIn(text, word) {
@@ -327,9 +332,11 @@
       host = host.querySelector('a, .dictLink') || host;
     }
 
+    const after = !item.inside && (host.tagName === 'A' || host.tagName === 'BUTTON');
+
     // already decorated? (rescans run repeatedly)
     const already =
-      host.tagName === 'A' || host.tagName === 'BUTTON'
+      after
         ? host.nextElementSibling && host.nextElementSibling.classList.contains('lqa-badge')
         : !!host.querySelector(':scope > .lqa-badge');
     if (already) return;
@@ -348,7 +355,7 @@
       onBadgeClick(btn, item, ev.shiftKey);
     });
 
-    if (host.tagName === 'A' || host.tagName === 'BUTTON') host.insertAdjacentElement('afterend', btn);
+    if (after) host.insertAdjacentElement('afterend', btn);
     else host.appendChild(btn);
   }
 
