@@ -1,5 +1,5 @@
 const fs = require('fs');
-const root = '/home/bcbernardo/Nextcloud/Projetos/pessoais/lang-queries-to-anki';
+const root = require('path').join(__dirname, '..');
 let pass = 0, fail = 0;
 const assert = (cond, msg) => { if (cond) { pass++; console.log('ok  -', msg); } else { fail++; console.error('FAIL:', msg); } };
 
