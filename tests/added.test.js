@@ -36,6 +36,7 @@ function newProfile(sync = {}) {
   const local = {};
   let handler;
   const noop = { addListener() {} };
+  const menu = { onSite: false, visible: true };
   const ctx = vm.createContext({
     console, URL, setTimeout, fetch: fakeFetch,
     chrome: {
@@ -43,14 +44,20 @@ function newProfile(sync = {}) {
         sync: { get: async () => sync },
         local: { get: async (k) => (k in local ? { [k]: JSON.parse(local[k]) } : {}), set: async (o) => { for (const k in o) local[k] = JSON.stringify(o[k]); } }
       },
-      runtime: { onInstalled: noop, onMessage: { addListener: (f) => (handler = f) } },
-      contextMenus: { onClicked: noop }
+      runtime: { getManifest: () => JSON.parse(read('manifest.json')), onInstalled: noop, onMessage: { addListener: (f) => (handler = f) } },
+      contextMenus: { onClicked: noop, update: (id, props, cb) => { if (id === 'lqa-root') Object.assign(menu, props); cb(); } },
+      tabs: {
+        query: async (q) => { if (!q.url.includes('*://*.thesaurus.com/*')) throw new Error('bad query'); return menu.onSite ? [{ id: 1 }] : []; },
+        onActivated: { addListener: (f) => (menu.tabChanged = f) },
+        onUpdated: noop
+      },
+      windows: { onFocusChanged: noop }
     }
   });
   ctx.self = ctx;
   ctx.importScripts = () => vm.runInContext(read('common/defaults.js'), ctx);
   vm.runInContext(read('background/service-worker.js'), ctx);
-  return { sync, send: (msg, cb) => handler(JSON.parse(JSON.stringify(msg)), {}, cb) };
+  return { menu, sync, send: (msg, cb) => handler(JSON.parse(JSON.stringify(msg)), {}, cb) };
 }
 
 const HTML = `<html><body><input id="queryinput" value="hello">
@@ -81,6 +88,12 @@ async function openPage(profile, url = 'https://www.linguee.com/english-spanish/
 (async () => {
   const A = newProfile();
   const B = newProfile();
+  A.menu.onSite = true;
+  await A.menu.tabChanged();
+  assert(A.menu.visible === false, 'context menu entry hidden on a supported site');
+  A.menu.onSite = false;
+  await A.menu.tabChanged();
+  assert(A.menu.visible === true, 'and shown elsewhere');
   const idle = await openPage(B); // open in profile B before anything is added
   let page = await openPage(A);
   assert(page.marks() === '', 'nothing marked at first');

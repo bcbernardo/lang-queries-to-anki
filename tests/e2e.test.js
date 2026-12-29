@@ -111,31 +111,49 @@ win.eval(read('content/main.js'));
   assert(doc.querySelector('.lqa-count').hidden === true, 'tray cleared after success');
   assert(doc.querySelector('.lqa-toast-success, .lqa-toast-info'), 'success toast shown');
 
-  // 9. selection flow: select "interesting words" and trigger context-menu message
-  const para = doc.getElementById('para');
-  const sel = doc.getSelection();
-  const range = doc.createRange();
-  // select the words "interesting words"
-  const textNode = para.firstChild;
-  const full = textNode.textContent;
-  const startIdx = full.indexOf('interesting');
-  range.setStart(textNode, startIdx);
-  range.setEnd(textNode, startIdx + 'interesting words'.length);
-  sel.removeAllRanges();
-  sel.addRange(range);
-  assert(sel.toString() === 'interesting words', 'selection made');
+  // 9. selecting text: toolbar only on pages without buttons
+  const selectWords = (w) => {
+    const textNode = w.document.getElementById('para').firstChild;
+    const start = textNode.textContent.indexOf('interesting');
+    const range = w.document.createRange();
+    range.setStart(textNode, start);
+    range.setEnd(textNode, start + 'interesting words'.length);
+    w.document.getSelection().removeAllRanges();
+    w.document.getSelection().addRange(range);
+  };
+  const menuMessage = (listeners) => {
+    let response = null;
+    for (const listener of listeners) listener({ type: 'lqa:selectionMenu', card: 'cloze' }, {}, (r) => (response = r));
+    return response;
+  };
+  const mouseup = async (w) => {
+    w.document.body.dispatchEvent(new w.MouseEvent('mouseup', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 250));
+  };
+  selectWords(win);
+  await mouseup(win);
+  assert(doc.querySelector('.lqa-toolbar').hidden, 'supported site: no toolbar on selection');
+  assert(menuMessage(messageListeners).ok === false && doc.querySelector('.lqa-toolbar').hidden, 'supported site: none from the context menu either');
 
-  let responded = null;
-  for (const listener of messageListeners) listener({ type: 'lqa:selectionMenu', card: 'cloze' }, {}, (r) => (responded = r));
-  assert(responded && responded.ok === true, 'selectionMenu message handled');
-  assert(doc.querySelector('.lqa-toolbar').hidden === false, 'toolbar shown after context menu');
+  const other = new JSDOM('<html><body><p id="para">An unrelated paragraph with interesting words in it.</p></body></html>',
+    { url: 'https://example.com/', pretendToBeVisual: true, runScripts: 'dangerously' }).window;
+  const otherListeners = [];
+  other.chrome = { ...win.chrome, runtime: { ...win.chrome.runtime, onMessage: { addListener: (fn) => otherListeners.push(fn) } } };
+  ['common/defaults.js', 'content/adapters.js', 'content/main.js'].forEach((f) => other.eval(read(f)));
+  await new Promise((r) => setTimeout(r, 50));
+  const otherDoc = other.document;
+  const toolbar = otherDoc.querySelector('.lqa-toolbar');
+  selectWords(other);
+  await mouseup(other);
+  assert(!toolbar.hidden && toolbar.children.length === 2, 'other site: toolbar on selection');
+  toolbar.hidden = true;
+  assert(menuMessage(otherListeners).ok === true && !toolbar.hidden, 'other site: toolbar from the context menu');
 
   // 10. click the Cloze button -> sentence-based cloze staged
-  const clozeBtn = [...doc.querySelectorAll('.lqa-tb-btn')].find((b) => b.textContent.includes('Cloze'));
-  clozeBtn.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
-  assert(doc.querySelector('.lqa-count').textContent === '1', 'cloze from selection staged');
+  [...toolbar.children].find((b) => b.textContent.includes('Cloze')).click();
+  assert(otherDoc.querySelector('.lqa-count').textContent === '1', 'cloze from selection staged');
   sentMessages = [];
-  doc.querySelector('.lqa-add').dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+  otherDoc.querySelector('.lqa-add').click();
   await new Promise((r) => setTimeout(r, 30));
   const selNote = sentMessages[0] && sentMessages[0].notes[0];
   assert(!!selNote && selNote.kind === 'cloze' && selNote.text.includes('{{c1::interesting words}}'), 'selection cloze note built: ' + (selNote && selNote.text));

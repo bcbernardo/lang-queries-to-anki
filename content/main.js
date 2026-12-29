@@ -6,7 +6,7 @@
  *    decorate every extracted result with a small "+ Anki" button
  *  - manage the staging tray (bottom-right) where picked results accumulate
  *    and can be sent to Anki in one go
- *  - floating selection toolbar (cloze / word card / stage selection)
+ *  - floating selection toolbar (cloze / word card) on all other pages
  *  - toasts and AnkiConnect feedback
  *
  * On pages without an adapter it runs in "generic mode" (selection toolbar
@@ -807,7 +807,7 @@
   }
 
   /* ================================================================== */
-  /* Selection toolbar                                                   */
+  /* Selection toolbar (pages without an adapter, i.e. without buttons)  */
   /* ================================================================== */
 
   function stageSelection(kind) {
@@ -822,16 +822,11 @@
       if (!item.text) return;
       item.word = text;
       item.extra = '';
-    } else if (kind === 'word') {
+    } else {
       item.text = text;
       item.pos = '';
       item.ipa = '';
-    } else {
-      // meaning / synonym / translation from a manual selection
-      item.text = text;
-      item.word = lastScanMeta.word || text;
     }
-    item.text = item.text || text;
 
     stageLooseItem(item);
     toggleTray(true);
@@ -909,14 +904,14 @@
     els.toolbar.hidden = true;
   }
 
-  function showToolbar(kindList) {
+  function showToolbar() {
     els.toolbar.innerHTML = '';
-    kindList.forEach((kind) => {
+    const labels = { cloze: '✂ Cloze', word: '＋ Word' };
+    Object.keys(labels).forEach((kind) => {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'lqa-tb-btn';
-      const labels = { cloze: '✂ Cloze', word: '＋ Word', meaning: '📖 Meaning', synonym: '⇄ Synonym', translation: '🌍 Translation' };
-      b.textContent = labels[kind] || kind;
+      b.textContent = labels[kind];
       b.addEventListener('mousedown', (e) => e.preventDefault()); // keep selection
       b.addEventListener('click', (e) => {
         e.preventDefault();
@@ -947,18 +942,19 @@
     if (!selInfo) { hideToolbar(); return; }
     if (uiRoot.contains(sel.anchorNode)) return;
     lastSelection = selInfo;
-    const kinds = adapter ? ['meaning', 'synonym', 'translation', 'cloze'] : ['cloze', 'word'];
-    showToolbar(kinds);
+    showToolbar();
     if (!positionToolbar()) hideToolbar();
   }
 
-  document.addEventListener('mouseup', debounce(maybeShowSelectionToolbar, 180));
-  document.addEventListener('keyup', (e) => {
-    if (e.shiftKey || e.key === 'Shift') maybeShowSelectionToolbar();
-  });
-  document.addEventListener('mousedown', (e) => {
-    if (!els.toolbar.contains(e.target)) hideToolbar();
-  }, true);
+  if (!adapter) {
+    document.addEventListener('mouseup', debounce(maybeShowSelectionToolbar, 180));
+    document.addEventListener('keyup', (e) => {
+      if (e.shiftKey || e.key === 'Shift') maybeShowSelectionToolbar();
+    });
+    document.addEventListener('mousedown', (e) => {
+      if (!els.toolbar.contains(e.target)) hideToolbar();
+    }, true);
+  }
 
   /* ================================================================== */
   /* Messages from the service worker                                    */
@@ -967,6 +963,11 @@
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (!msg || !msg.type) return;
     if (msg.type === 'lqa:selectionMenu') {
+      if (adapter) { // the menu entry is hidden here, but may lag behind
+        showToast('Use the ✚ buttons on this page.');
+        sendResponse({ ok: false });
+        return;
+      }
       const selInfo = currentSelection();
       if (!selInfo) {
         showToast('Select some text first, then use the context menu.', 'error');
@@ -975,8 +976,7 @@
       }
       lastSelection = selInfo;
       mountUI();
-      const kinds = adapter ? ['meaning', 'synonym', 'translation', 'cloze'] : ['cloze', 'word'];
-      showToolbar(kinds);
+      showToolbar();
       if (!positionToolbar()) {
         // selection rect may be stale; show the toolbar near the launcher
         const r = els.launcher.getBoundingClientRect();

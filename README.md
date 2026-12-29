@@ -21,7 +21,7 @@ filter everything in Anki’s browser instead of juggling decks.
 | `type:translation` | translation buttons on Linguee | `Basic (and reversed card)` | *hello → hola, buenos días* (both directions) |
 | `type:phrase` | phrase/expression buttons on Linguee | `Basic (and reversed card)` | *say **hello** to sb ↔ saludar a algn* (one card per phrase) |
 | `type:cloze` | example-sentence buttons on any site | `Cloze` | *She said {{c1::hello}} and smiled at me.* |
-| `type:word` | selection → “Word card” on any site | `Basic` | front-only card to fill in later |
+| `type:word` | selection → “Word card” on any other site | `Basic` | front-only card to fill in later |
 
 Language tags are detected per site: Linguee from the URL pair
 (`/english-spanish/…` → `lang:en` + `lang:es`), Cambridge from the dictionary
@@ -46,7 +46,7 @@ Extra touches:
   so you can fix the problem and try again
 - results that already have a card show a green **✓** instead of ✚, in every
   browser profile (see [Already-added marks](#already-added-marks))
-- works on **any website** in selection mode: select text → floating toolbar
+- works on **any other website** in selection mode: select text → floating toolbar
   or right-click → *“Add … to Anki”* (cloze from the surrounding sentence, or
   a front-only word card)
 
@@ -126,8 +126,8 @@ definition in the introduction field (see Linguee above).
 ### Any other site
 Select any text → a small toolbar appears near the selection
 (**✂ Cloze** hides the selection inside its sentence; **＋ Word** creates a
-front-only card to fill in later), or use the right-click menu. On supported
-sites the toolbar can also stage the selection as a meaning/synonym/translation.
+front-only card to fill in later), or use the right-click menu. Neither appears
+on the three dictionary sites, which have the ✚ buttons instead.
 
 ## Already-added marks
 
@@ -195,8 +195,8 @@ tools/make_icons.py        icon generator
   content scripts on the three supported domains; nothing else is collected
   or sent anywhere.
 - Dictionary sites redesign their DOM now and then; adapters use multiple
-  selector fallbacks and degrade gracefully (worst case you still have the
-  selection toolbar). If a site changes, its adapter in `content/adapters.js`
+  selector fallbacks and degrade gracefully (worst case some buttons are
+  missing). If a site changes, its adapter in `content/adapters.js`
   is the only file that needs updating.
 - Duplicate detection uses AnkiConnect’s own check (per deck) and is
   reported as a toast, never an error.

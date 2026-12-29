@@ -242,7 +242,27 @@ chrome.runtime.onInstalled.addListener(() => {
       title: 'Word card (selection as front, back left empty)',
       contexts: ['selection']
     });
+    updateMenuVisibility();
   });
+});
+
+// The supported sites have ✚ buttons instead. Menus can only be limited to
+// matching pages, not excluded from them, so follow the active tab.
+const activeSiteTabs = () => chrome.tabs.query({
+  active: true,
+  lastFocusedWindow: true,
+  url: chrome.runtime.getManifest().content_scripts[0].matches
+});
+
+async function updateMenuVisibility() {
+  const visible = !(await activeSiteTabs()).length;
+  chrome.contextMenus.update('lqa-root', { visible }, () => void chrome.runtime.lastError);
+}
+
+chrome.tabs.onActivated.addListener(updateMenuVisibility);
+chrome.windows.onFocusChanged.addListener(updateMenuVisibility);
+chrome.tabs.onUpdated.addListener((_id, change, tab) => {
+  if (tab.active && (change.status || change.url)) updateMenuVisibility();
 });
 
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
@@ -279,7 +299,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
         if (!tab || !tab.id) return { ok: false, error: 'No active tab' };
         await injectContentScript(tab.id);
-        return { ok: true };
+        return { ok: true, hasButtons: (await activeSiteTabs()).length > 0 };
       }
       default:
         return { ok: false, error: `Unknown message type: ${msg && msg.type}` };

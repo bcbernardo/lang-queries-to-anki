@@ -50,7 +50,7 @@ $('#enableHere').addEventListener('click', async () => {
   const res = await send({ type: 'lqa:injectHere' });
   const text = $('#statusText');
   if (res.ok) {
-    text.textContent = 'Toolbar enabled — select some text ✓';
+    text.textContent = res.hasButtons ? 'Use the ✚ buttons on this page ✓' : 'Toolbar enabled — select some text ✓';
   } else {
     text.textContent = 'Could not inject here: ' + (res.error || '');
   }
