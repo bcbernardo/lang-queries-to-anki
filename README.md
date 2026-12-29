@@ -16,7 +16,7 @@ filter everything in Anki’s browser instead of juggling decks.
 
 | Kind / tag | Trigger | Default note type | Example |
 |---|---|---|---|
-| `type:meaning` | definition buttons on Cambridge | `Basic` | *happy → feeling pleasure / willing to do something* |
+| `type:meaning` | definition buttons on Cambridge and Thesaurus.com | `Basic` | *happy → feeling pleasure / willing to do something* |
 | `type:synonym` | synonym & antonym buttons on Thesaurus.com, related words on Cambridge | `Basic` | *happy → cheerful, content (sad)* |
 | `type:translation` | translation buttons on Linguee | `Basic (and reversed card)` | *hello → hola, buenos días* (both directions) |
 | `type:phrase` | phrase/expression buttons on Linguee | `Basic (and reversed card)` | *say **hello** to sb ↔ saludar a algn* (one card per phrase) |
@@ -37,6 +37,9 @@ Extra touches:
   falls back to “sentence + clozed word below” when the form can’t be matched)
 - pronunciation (IPA) and part of speech on card fronts, when the site has them
 - subject/register labels from Linguee (e.g. *(colloquial)*, *(law)*) kept on the card
+- choose the direction of each card (except examples) in the tray:
+  **→** (word on the front), **←** (word on the back) or **⇄** (both). Results
+  that are grouped into one card share its direction
 - double-click any staged item in the tray to edit it before sending
 - auto tags: one per card type (`type:translation`, …), one per language
   (`lang:en`, `lang:es`, …), optional site tag, plus your own tags
@@ -148,15 +151,17 @@ Open the popup (toolbar icon) for a quick status check and site toggles, or
 
 - AnkiConnect URL + connection test
 - the single deck every card goes to
-- note type per card kind (with autocomplete loaded from your Anki)
+- default direction of translation, meaning, synonym and phrase cards
+- note types for one-way cards, two-way cards and examples (with autocomplete
+  loaded from your Anki)
 - duplicate handling, IPA on fronts, type/language/site tags,
   native language,
   custom tags
 
 The deck is created on demand; note types must exist in Anki (`Basic`,
 `Basic (and reversed card)` and `Cloze` ship with every collection — using
-the reversed type for translations gives you *word → translation* **and**
-*translation → word* cards automatically).
+the reversed type for two-way cards gives you *word → translation* **and**
+*translation → word* cards).
 
 ## Development
 

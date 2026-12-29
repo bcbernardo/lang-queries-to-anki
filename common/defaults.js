@@ -13,26 +13,19 @@
     { id: 'cambridge', label: 'Cambridge Dictionary' }
   ];
 
-  const LQA_KINDS = {
-    meaning: { label: 'Word → meaning(s)' },
-    synonym: { label: 'Word → synonym(s)' },
-    cloze: { label: 'Example → cloze' },
-    translation: { label: 'Word → translation(s)' },
-    phrase: { label: 'Phrase ↔ translation' }
-  };
-
   const LQA_DEFAULT_SETTINGS = {
     ankiConnectUrl: 'http://127.0.0.1:8765',
     enabledSites: { linguee: true, thesaurus: true, cambridge: true },
     // all cards go to a single deck; card type & language are tags
     deck: 'Language Learning',
     noteTypes: {
-      meaning: 'Basic',
-      synonym: 'Basic',
-      cloze: 'Cloze',
-      translation: 'Basic (and reversed card)',
-      phrase: 'Basic (and reversed card)'
+      oneWay: 'Basic', // everything but examples, by direction
+      twoWay: 'Basic (and reversed card)',
+      cloze: 'Cloze'
     },
+    // preselected in the tray: forward (word on the front) | reverse | both
+    // (synonym: also antonyms)
+    directions: { translation: 'both', meaning: 'forward', synonym: 'forward', phrase: 'both' },
     tags: 'lang-queries',
     allowDuplicates: false,
     includePronunciation: true,
@@ -66,7 +59,6 @@
   };
 
   global.LQA_SITES = LQA_SITES;
-  global.LQA_KINDS = LQA_KINDS;
   global.LQA_DEFAULT_SETTINGS = LQA_DEFAULT_SETTINGS;
   global.LQA_KIND_TO_CATEGORY = LQA_KIND_TO_CATEGORY;
   global.LQA_KIND_LABELS = LQA_KIND_LABELS;
@@ -83,6 +75,12 @@
         out[key] = stored[key];
       }
     }
+    // settings saved when these kinds had a note type each
+    const types = out.noteTypes;
+    const old = stored.noteTypes || {};
+    if (!old.oneWay && old.meaning) types.oneWay = old.meaning;
+    if (!old.twoWay && old.translation && old.translation !== old.meaning) types.twoWay = old.translation;
+    ['meaning', 'synonym', 'translation', 'phrase'].forEach((kind) => delete types[kind]);
     return out;
   };
 

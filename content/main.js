@@ -379,6 +379,10 @@
       btn.classList.remove('lqa-on');
     } else {
       delete item.error; // from an earlier attempt
+      // same as the rest of its card, if some of it is already staged
+      const card = cardId(item);
+      const mate = card && [...staged.values()].find((it) => cardId(it) === card);
+      item.direction = mate ? mate.direction : undefined;
       staged.set(btn, item);
       btn.classList.add('lqa-on');
       toggleTray(true);
@@ -445,6 +449,40 @@
   /* ================================================================== */
   /* Tray rendering                                                      */
   /* ================================================================== */
+
+  /** Buttons to choose which side of a card the word goes on. */
+  function directionPicker(item) {
+    const word = truncate(item.kind === 'phrase' ? item.text : item.word || lastScanMeta.word || 'word', 30);
+    const other = item.kind === 'phrase' ? 'translation' : item.kind;
+    const options = {
+      forward: ['→', word + ' → ' + other],
+      reverse: ['←', other + ' → ' + word],
+      both: ['⇄', word + ' ⇄ ' + other + ' (both)']
+    };
+    const current = directionOf(item);
+    const box = document.createElement('div');
+    box.className = 'lqa-item-dir lqa-dim';
+    for (const [direction, [icon, title]] of Object.entries(options)) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'lqa-dir lqa-dir-' + direction;
+      b.textContent = icon;
+      b.title = title;
+      b.setAttribute('aria-label', title);
+      b.setAttribute('aria-pressed', String(direction === current));
+      b.addEventListener('click', () => {
+        // results that end up on the same card share its direction
+        const card = cardId(item);
+        for (const it of staged.values()) {
+          if (it === item || (card && cardId(it) === card)) it.direction = direction;
+        }
+        renderTray();
+      });
+      box.appendChild(b);
+    }
+    box.appendChild(document.createTextNode(' ' + options[current][1]));
+    return box;
+  }
 
   let editing = null; // tray element being edited
 
@@ -542,6 +580,7 @@
         tags.textContent = ' (' + item.tags.filter(Boolean).join(', ') + ')';
         li.appendChild(tags);
       }
+      if (hasDirection(item)) li.appendChild(directionPicker(item));
       if (item.intro !== undefined) {
         const intro = document.createElement('div');
         intro.className = 'lqa-item-intro lqa-dim';
@@ -639,6 +678,31 @@
     return (SETTINGS.noteTypes || {})[category] || 'Basic';
   }
 
+  /** Results with the same id are grouped into one card; null = own card. */
+  function cardId(item) {
+    // a page can offer translations of several headwords: one card each
+    if (item.kind === 'translation') return item.kind + '|' + (item.word || '');
+    return ['meaning', 'synonym', 'antonym'].includes(item.kind) ? item.kind : null;
+  }
+
+  /** Can the card be asked either way? (Not a phrase without translation.) */
+  function hasDirection(item) {
+    return categoryOf(item.kind) in SETTINGS.directions && item.kind !== 'word' && (item.kind !== 'phrase' || !!item.extra);
+  }
+
+  function directionOf(item) {
+    if (!hasDirection(item)) return 'forward';
+    return item.direction || SETTINGS.directions[categoryOf(item.kind)];
+  }
+
+  /** Note type and sides for a card, given what is on the word's side, on the
+      other one, and a footer that always goes on the back. */
+  function sidesFor(item, wordSide, otherSide, footer) {
+    const direction = directionOf(item);
+    const [front, back] = direction === 'reverse' ? [otherSide, wordSide] : [wordSide, otherSide];
+    return { model: modelFor(direction === 'both' ? 'twoWay' : 'oneWay'), front, back: back + footer };
+  }
+
   /**
    * Record on the note which results it covers. Normally its content is
    * enough to recognise them later; when it is not (e.g. text edited in the
@@ -659,8 +723,7 @@
   /** Build one or more note descriptors from a list of staged items. */
   function buildNotesForItems(items) {
     const notes = [];
-    const groupKinds = ['meaning', 'synonym', 'antonym', 'translation'];
-    const groups = new Map(); // kind (+ word) -> { kind, item, list: [] }
+    const groups = new Map(); // cardId -> { kind, item, list: [] }
     const deck = deckFor();
 
     for (const item of items) {
@@ -684,7 +747,7 @@
         notes.push(withKeys({
           kind: 'word',
           deck,
-          model: modelFor('meaning'),
+          model: modelFor('oneWay'),
           front: frontHtml(item.text, item.pos || '', item.ipa || ''),
           back: '',
           tags: noteTags('word', item),
@@ -692,24 +755,19 @@
         }, [item]));
       } else if (item.kind === 'phrase') {
         // every phrase is its own card: phrase ↔ translated phrase
-        // (the reversed note type trains both directions)
         const word = item.word || lastScanMeta.word || '';
-        let back = escapeHtml(item.extra || '');
-        if (item.langs && item.langs.label) {
-          back += '<div class="lqa-src">' + escapeHtml(item.langs.label) + '</div>';
-        }
+        const footer = item.langs && item.langs.label
+          ? '<div class="lqa-src">' + escapeHtml(item.langs.label) + '</div>'
+          : '';
         notes.push(withKeys({
           kind: 'phrase',
           deck,
-          model: modelFor('phrase'),
-          front: '<div class="lqa-word">' + boldWordIn(item.text, word) + '</div>',
-          back,
+          ...sidesFor(item, '<div class="lqa-word">' + boldWordIn(item.text, word) + '</div>', escapeHtml(item.extra || ''), footer),
           tags: noteTags('phrase', item),
           label: truncate(item.text, 50)
         }, [item]));
-      } else if (groupKinds.includes(item.kind)) {
-        // a page can offer translations of several headwords: one card each
-        const id = item.kind === 'translation' ? item.kind + '|' + (item.word || '') : item.kind;
+      } else if (cardId(item)) {
+        const id = cardId(item);
         if (!groups.has(id)) groups.set(id, { kind: item.kind, item, list: [] });
         groups.get(id).list.push(item);
       }
@@ -720,16 +778,14 @@
       const category = categoryOf(kind);
       const base = group.item;
       const word = base.word || lastScanMeta.word || '';
-      let back = listHtml(group.list);
-      if (kind === 'translation' && base.langs) {
-        back += '<div class="lqa-src">' + escapeHtml(base.langs.label) + '</div>';
-      }
+      const footer = kind === 'translation' && base.langs
+        ? '<div class="lqa-src">' + escapeHtml(base.langs.label) + '</div>'
+        : '';
+      const sides = sidesFor(base, frontHtml(word, base.pos, base.ipa), listHtml(group.list), footer);
       notes.push(withKeys({
         kind: category,
         deck,
-        model: modelFor(category),
-        front: frontHtml(word, base.pos, base.ipa),
-        back,
+        ...sides,
         tags: noteTags(category, base),
         label: word + ' → ' + group.list.map((i) => truncate(i.text, 20)).join(', ')
       }, group.list));

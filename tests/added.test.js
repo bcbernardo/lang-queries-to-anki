@@ -229,6 +229,25 @@ async function openPage(profile, url = 'https://www.linguee.com/english-spanish/
   await page.add();
   assert(failed().length === 1 && /reload this page/.test(failed()[0].textContent) && !page.win.document.querySelector('.lqa-add').disabled, 'stale page: error shown, not stuck sending');
 
+  // direction chosen in the tray, shared by the results of one card
+  anki.notes.clear();
+  page = await openPage(newProfile());
+  const pick = (i, d) => page.win.document.querySelectorAll('.lqa-item')[i].querySelector('.lqa-dir-' + d).click();
+  const picked = () => [...page.win.document.querySelectorAll('.lqa-dir[aria-pressed="true"]')].map((b) => b.className.split('lqa-dir-')[1]).join();
+  page.click('t1'); page.click('p1'); page.click('e1');
+  assert(picked() === 'both,both', 'direction offered for translation and phrase, not for examples');
+  pick(0, 'reverse');
+  assert(picked() === 'reverse,both', 'direction changed for one card only');
+  page.click('t2');
+  assert(picked() === 'reverse,both,reverse', 'a result joining a card takes its direction');
+  pick(3, 'forward');
+  assert(picked() === 'forward,both,forward', 'and changing it changes the whole card');
+  pick(0, 'reverse');
+  await page.add();
+  const reversed = [...anki.notes.values()].find((f) => (f.Front || '').includes('hola'));
+  assert(anki.notes.size === 3 && reversed.Front.includes('buenos días') && reversed.Back.includes('hello'), 'reverse card sent');
+  assert(page.marks() === 't1,t2,p1,e1', 'and its results are marked');
+
   // Cambridge meanings under different headwords, grouped into one card
   anki.notes.clear();
   const camUrl = 'https://dictionary.cambridge.org/dictionary/english/happy';
@@ -248,6 +267,7 @@ async function openPage(profile, url = 'https://www.linguee.com/english-spanish/
   let followed = 0;
   page.win.document.addEventListener('click', () => followed++);
   page.click('h1'); page.click('h2'); page.click('h3');
+  assert(/^→←⇄ happy → synonym$/.test(page.win.document.querySelectorAll('.lqa-item-dir')[1].textContent), 'direction offered for synonyms');
   assert(page.badge('h2').parentElement.lastChild === page.badge('h2') && page.count() === 3 && followed === 0, 'chip button comes after the word and does not follow the link');
   await page.add();
   assert(anki.notes.size === 3 && [...anki.notes.values()].some((f) => (f.Extra || '').startsWith('in high spirits<br>')), 'definition, synonym and example become 3 cards');

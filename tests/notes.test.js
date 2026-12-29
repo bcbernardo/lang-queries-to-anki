@@ -57,6 +57,39 @@ assert(cl.extra.includes('<b>hello</b>') && cl.extra.includes('sonrió'), 'cloze
 
 assert(cl.intro === '' && buildNotesForItems([{ kind: 'example', text: '{{c1::a}}', intro: 'b & c' }])[0].intro === 'b &amp; c', 'cloze introduction, escaped');
 
+// ---- directions ----
+{
+  const pair = { codes: ['pt', 'en'], label: 'portugues → ingles' };
+  const make = (kind, direction, rest) => buildNotesForItems([{ kind, text: 'entry', word: 'verbete', langs: pair, direction, ...rest }])[0];
+  let n = make('translation', 'forward');
+  assert(n.model === 'Basic' && n.front.includes('verbete') && n.back.includes('entry'), 'forward: word on the front, one-way note type');
+  n = make('translation', 'reverse');
+  assert(n.model === 'Basic' && n.front.includes('entry') && !n.front.includes('ingles') && n.back.includes('verbete') && n.back.includes('ingles'), 'reverse: translation on the front, languages on the back');
+  n = make('translation', 'both');
+  assert(n.model === 'Basic (and reversed card)' && n.front.includes('verbete'), 'both: two-way note type');
+  assert(make('meaning').model === 'Basic' && make('meaning', 'both').model === 'Basic (and reversed card)', 'meanings: one-way unless chosen');
+  assert(make('meaning', 'reverse').front.includes('entry'), 'meanings: reverse');
+  n = make('phrase', 'reverse', { text: 'um verbete', extra: 'an entry' });
+  assert(n.front === 'an entry' && n.back.includes('um <b>verbete</b>'), 'phrases: reverse');
+  assert(make('phrase', 'reverse', { extra: '' }).front.includes('entry'), 'phrase without translation: never an empty front');
+  for (const kind of ['synonym', 'antonym']) {
+    assert(make(kind).model === 'Basic' && make(kind).front.includes('verbete') && make(kind, 'both').model === 'Basic (and reversed card)', kind + 's: one-way unless chosen');
+    n = make(kind, 'reverse');
+    assert(n.front.includes('entry') && n.back.includes('verbete') && n.tags.includes('type:synonym'), kind + 's: reverse');
+  }
+  assert(!hasDirection({ kind: 'word' }) && !hasDirection({ kind: 'example' }), 'no direction for word cards and examples');
+  for (const kind of ['translation', 'meaning', 'synonym', 'antonym', 'phrase']) {
+    const keys = ['forward', 'reverse', 'both'].map((d) => {
+      const m = make(kind, d, { extra: 'x' });
+      return !/data-lqa-key/.test(m.back) && m.keys.every((k) => lqaNoteKeys([m.front, m.back]).includes(k));
+    });
+    assert(keys.every(Boolean), kind + ': recognised as added in any direction');
+  }
+  const merged = lqaMergeSettings({ noteTypes: { meaning: 'Básico', translation: 'Básico (invertido)', phrase: 'P', cloze: 'Omissão', synonym: 'S' } }).noteTypes;
+  assert(JSON.stringify(merged) === JSON.stringify({ oneWay: 'Básico', twoWay: 'Básico (invertido)', cloze: 'Omissão' }), 'old note type settings carried over');
+  assert(lqaMergeSettings({ noteTypes: { oneWay: 'A', twoWay: 'B', meaning: 'old' } }).noteTypes.oneWay === 'A', 'new settings win');
+}
+
 // ---- native language is not tagged, unless it is the only one ----
 const langTagsOf = (...codes) => noteTags('translation', { langs: { codes } }).filter(t => t.startsWith('lang:')).join();
 assert(langTagsOf('pt', 'en') === 'lang:en' && langTagsOf('en', 'pt') === 'lang:en', 'no tag for the native language');

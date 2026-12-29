@@ -3,13 +3,17 @@
 
 const $ = (sel) => document.querySelector(sel);
 
-const KIND_ORDER = ['translation', 'meaning', 'synonym', 'cloze', 'phrase'];
-const KIND_DESC = {
-  translation: 'Word → translation(s) — e.g. Linguee results',
-  meaning: 'Word → meaning(s) / definition(s) — same language',
-  synonym: 'Word → synonym(s) / antonym(s) — Thesaurus.com',
-  cloze: 'Example usage → cloze deletion (needs a Cloze note type)',
-  phrase: 'Phrase ↔ translated phrase — Linguee expressions (each phrase its own card)'
+const NOTE_TYPES = {
+  oneWay: ['One-way cards', 'Translations, meanings, synonyms and phrases asked in one direction only'],
+  twoWay: ['Two-way cards', 'The same, asked in both directions (needs a “reversed card” note type)'],
+  cloze: ['Examples', 'Example usage → cloze deletion (needs a Cloze note type)']
+};
+
+const DIRECTIONS = {
+  translation: ['Translations', 'translation'],
+  meaning: ['Meanings', 'meaning'],
+  synonym: ['Synonyms, antonyms', 'synonym'],
+  phrase: ['Phrases', 'translation']
 };
 
 let settings = null;
@@ -39,7 +43,10 @@ async function save() {
   LQA_SITES.forEach((site) => {
     settings.enabledSites[site.id] = $('#site-' + site.id).checked;
   });
-  KIND_ORDER.forEach((kind) => {
+  Object.keys(DIRECTIONS).forEach((kind) => {
+    settings.directions[kind] = $('#direction-' + kind).value;
+  });
+  Object.keys(NOTE_TYPES).forEach((kind) => {
     settings.noteTypes[kind] = $('#model-' + kind).value.trim() || LQA_DEFAULT_SETTINGS.noteTypes[kind];
   });
   await chrome.storage.sync.set(settings);
@@ -78,18 +85,36 @@ function render() {
 
   const ct = $('#cardTypes');
   ct.innerHTML = '';
-  KIND_ORDER.forEach((kind) => {
+  Object.entries(NOTE_TYPES).forEach(([kind, [label, description]]) => {
     const block = document.createElement('div');
     block.className = 'card-type';
     block.innerHTML = `
-      <h3>${LQA_KINDS[kind].label}</h3>
-      <p class="hint">${KIND_DESC[kind]}</p>
+      <h3>${label}</h3>
+      <p class="hint">${description}</p>
       <div class="row">
         <label for="model-${kind}">Note type</label>
         <input type="text" id="model-${kind}" list="modelList" value="${escapeAttr(settings.noteTypes[kind])}" spellcheck="false">
       </div>
     `;
     ct.appendChild(block);
+  });
+
+  const dirs = $('#directions');
+  dirs.innerHTML = '';
+  Object.entries(DIRECTIONS).forEach(([kind, [label, other]]) => {
+    const word = kind === 'phrase' ? 'phrase' : 'word';
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.innerHTML = `
+      <label for="direction-${kind}">${label}</label>
+      <select id="direction-${kind}">
+        <option value="forward">${word} → ${other}</option>
+        <option value="reverse">${other} → ${word}</option>
+        <option value="both">both directions</option>
+      </select>
+    `;
+    row.querySelector('select').value = settings.directions[kind];
+    dirs.appendChild(row);
   });
 }
 
