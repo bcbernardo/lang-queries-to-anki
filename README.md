@@ -97,7 +97,11 @@ it, click to stage, then open the bubble in the bottom-right corner and
 **Add to Anki**. Translations group into a (reversible) *word → translations*
 card; each phrase becomes its own reversible *phrase ↔ translation* card with
 the queried word bolded; examples become cloze cards with the queried term
-hidden. This includes each sentence pair from the unverified external sources.
+hidden. This includes the unverified external sources, where both columns have a
+✚: the sentence you click becomes the cloze card and the other one its *Extra*.
+The hidden word is the one Linguee highlights most strongly; to change it,
+double-click the sentence in the tray and move the `[brackets]`. Text that
+Linguee only reveals on hover is replaced with `[...]`.
 Translations in the *Examples* section go on a card of their own headword
 (e.g. *“touch base with sb.” → “falar com alguém”*).
 

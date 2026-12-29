@@ -77,7 +77,8 @@ const lingueeHtml = `
   const buenos = translations.find(t => t.text === 'buenos días');
   assert(buenos && buenos.tags.includes('Politeness formula'), 'linguee: subject field captured');
   const examples = info.results.filter(r => r.kind === 'example');
-  assert(examples.length === 1, 'linguee: 1 example');
+  assert(examples.length === 2, 'linguee: 1 example, both languages');
+  assert(examples[1].text === 'Ella dijo {{c1::hola}} y me sonrió.' && examples[1].extra.startsWith('She said'), 'linguee: no highlight in the translation: a listed translation is clozed');
   assert(examples[0].text.includes('{{c1::hello}}'), 'linguee: bold target clozed: ' + examples[0].text);
   assert(examples[0].extra.includes('sonrió'), 'linguee: parallel sentence as extra');
 
@@ -105,9 +106,9 @@ const lingueeHtml = `
   </div></div>
   <div id="result_container"><table><tbody>
     <tr><td colspan="2">Unverified sources</td></tr>
-    <tr id="r1"><td>[...] that we will <b>touch</b> <b>base</b> with you. [...]<div class="source_url"><a href="#">lawatl.com</a></div></td>
-        <td>[...] que entraremos em <b>contato</b>. <a href="#">lawatl.com</a></td></tr>
-    <tr id="r2"><td>Please get in <b>touch</b> with us.</td><td>Entre em contato.</td></tr>
+    <tr id="r1"><td><span class="placeholder_begin">[...]</span><span class="shortened_begin">Hidden <b class="b5">touch</b> text</span> that <span class="shortened_begin2">we</span> <b class="b1">will</b> <b class="b5">touch</b> <b class="b4">base</b> with you. <span class="placeholder_end2">[...]</span><div class="source_url"><a href="#">lawatl.com</a></div></td>
+        <td><span class="placeholder_begin2">[...]</span>que <b class="b2">em</b> breve entraremos <b class="b1">em</b> <b class="b4"> contato </b>. <a href="#">lawatl.com</a></td></tr>
+    <tr id="r2"><td>Please get in <b>touch</b> with us<span class="shortened_end"> or <b class="b5">call</b> today.</span><span class="placeholder_end">[...]</span></td><td>Entre em contato.</td></tr>
     <tr id="r3"><td>Let's touch base soon.</td><td>Vamos conversar.</td></tr>
   </tbody></table></div></body></html>`;
   const { info } = run('linguee', html, 'https://www.linguee.com.br/portugues-ingles/search?source=auto&query=touch+base');
@@ -118,9 +119,11 @@ const lingueeHtml = `
     'linguee Examples: each translation carries its own headword');
   assert(tr.every(t => !t.tags.length), 'linguee Examples: translation not repeated as a tag');
   const ex = info.results.filter(r => r.kind === 'example');
-  assert(ex.length === 3 && ex.map(e => e.anchor.parentElement.id).join() === 'r1,r2,r3', 'linguee external: every sentence pair, no headings');
-  assert(ex[0].text === 'that we will {{c1::touch base}} with you.' && ex[0].extra === 'que entraremos em contato.', 'linguee external: clean sentence pair: ' + ex[0].text);
-  assert(ex[1].text.includes('{{c1::touch}}') && ex[2].text.includes('{{c1::touch base}}'), 'linguee external: highlighted match, else the query');
+  assert(ex.map(e => e.anchor.parentElement.id + e.anchor.cellIndex).join() === 'r10,r11,r20,r21,r30,r31', 'linguee external: both columns of every pair, no headings');
+  assert(ex[0].text === '[...] that we will {{c1::touch base}} with you.' && ex[0].extra === 'que em breve entraremos em contato .', 'linguee external: only visible text, strongest highlight clozed: ' + ex[0].text);
+  assert(ex[1].text === 'que em breve entraremos em {{c1::contato}} .' && ex[1].extra === '[...] that we will touch base with you.', 'linguee external: right column: ' + ex[1].text);
+  assert(ex[2].text === 'Please get in {{c1::touch}} with us [...]' && ex[4].text.includes('{{c1::touch base}}'), 'linguee external: highlighted match, else the query');
+  assert(ex[3].text === 'Entre em contato.' && buildCloze('em casa, em paz', 'em', '', 9) === 'em casa, {{c1::em}} paz', 'no guess without a clue; repeated word clozed at its position');
 }
 
 /* ------------------------------ Thesaurus ------------------------------ */

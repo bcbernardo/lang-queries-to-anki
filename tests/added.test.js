@@ -57,7 +57,7 @@ const HTML = `<html><body><input id="queryinput" value="hello">
 <div class="translation" id="t1"><a class="dictLink">hola</a><span class="tag_c">colloquial</span></div>
 <div class="translation" id="t2"><a class="dictLink">buenos días &amp; «co»</a></div>
 <div class="example_lines"><span class="example" id="p1"><a class="dictLink">say hello to sb</a><span class="tag_line"><span class="line">saludar a algn</span></span></span></div>
-<div class="example" id="e1"><div class="text">She said "<b>hello</b>" &amp; didn't smile.</div><div class="text">Ella dijo hola.</div></div>
+<div class="example"><div class="text" id="e1">She said "<b>hello</b>" &amp; didn't smile.</div><div class="text">Ella dijo hola.</div></div>
 </body></html>`;
 
 async function openPage(profile, url = 'https://www.linguee.com/english-spanish/search?query=hello', html = HTML) {
@@ -194,15 +194,24 @@ async function openPage(profile, url = 'https://www.linguee.com/english-spanish/
     <div class="translation" id="x0"><a class="dictLink">contatar</a></div>
     <div class="example_lines inexact"><h2 class="lemma_desc"><a class="dictLink">touch base with sb.</a></h2>
       <span id="x1"><a class="dictLink">falar com alguém</a></span></div>
-    <div id="result_container"><table><tr><td id="x2">We will <b>touch base</b> with you.</td><td>Entraremos em contato.</td></tr></table></div></body></html>`;
+    <div id="result_container"><table><tr><td id="x2">We will <b>touch base</b> with you.</td><td id="x3">[...] Entraremos em breve.</td></tr></table></div></body></html>`;
   page = await openPage(A, tbUrl, tb);
   page.click('x0'); page.click('x1'); page.click('x2');
   await page.add();
   assert(anki.notes.size === 3, 'translation, Examples entry and external sentence become 3 cards');
+  page.click('x3');
+  await page.add();
+  const redItem = () => page.win.document.querySelector('.lqa-item-failed');
+  assert(anki.notes.size === 3 && /no word to hide/.test(redItem().textContent), 'sentence without a cloze is not sent, and says why');
+  const edit = page.win.document.querySelector('.lqa-item-text');
+  edit.textContent = '[...] Entraremos em [breve].';
+  edit.dispatchEvent(new page.win.FocusEvent('blur'));
+  await page.add();
+  assert([...anki.notes.values()].pop().Text === '[...] Entraremos em {{c1::breve}}.', 'brackets set the cloze, the ellipsis stays');
   page = await openPage(B, tbUrl, tb);
-  assert(page.marks() === 'x0,x1,x2', 'and all are marked: ' + page.marks());
+  assert(page.marks() === 'x0,x1,x2,x3', 'and all are marked: ' + page.marks());
   await wait(900); // our own badges trigger a rescan
-  assert(page.win.document.querySelectorAll('.lqa-badge').length === 3, 'rescan adds no second badge');
+  assert(page.win.document.querySelectorAll('.lqa-badge').length === 4, 'rescan adds no second badge');
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

@@ -53,7 +53,7 @@ win.eval(read('content/main.js'));
 
   // 1. badges decorated
   const badges = doc.querySelectorAll('.lqa-badge');
-  assert(badges.length === 3, `badges injected (got ${badges.length}: 2 translations + 1 example)`);
+  assert(badges.length === 4, `badges injected (got ${badges.length}: 2 translations + 1 example in both languages)`);
   assert(doc.querySelectorAll('.translation > .lqa-badge, .translation a + .lqa-badge').length >= 1, 'badge placed inside/next to translation');
 
   // 2. launcher + tray exist and tray opens on staging

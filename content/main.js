@@ -94,13 +94,14 @@
   /**
    * Build the Text field for a cloze card. If `target` cannot be located in
    * the sentence, fall back to appending the clozed headword below the
-   * sentence ("read the sentence, recall the word").
+   * sentence ("read the sentence, recall the word"). `at` is the position of
+   * the target, when known; otherwise its first occurrence is used.
    */
-  function buildCloze(sentence, target, fallbackWord) {
+  function buildCloze(sentence, target, fallbackWord, at = -1) {
     sentence = String(sentence || '').trim();
     if (!sentence) return null;
     if (target) {
-      const i = sentence.indexOf(target);
+      const i = at >= 0 ? at : sentence.indexOf(target);
       if (i >= 0) {
         return (
           escapeHtml(sentence.slice(0, i)) +
@@ -438,7 +439,7 @@
       const textSpan = document.createElement('span');
       textSpan.className = 'lqa-item-text';
       textSpan.title = 'Double-click to edit';
-      textSpan.innerHTML = escapeHtml(truncate(item.text, 140)).replace(/\{\{c1::(.*?)\}\}/g, '<b class="lqa-cloze">[$1]</b>');
+      textSpan.innerHTML = escapeHtml(item.text).replace(/\{\{c1::(.*?)\}\}/g, '<b class="lqa-cloze">[$1]</b>');
       textSpan.addEventListener('dblclick', () => {
         textSpan.contentEditable = 'true';
         textSpan.focus();
@@ -446,7 +447,8 @@
       });
       textSpan.addEventListener('blur', () => {
         textSpan.contentEditable = 'false';
-        const edited = textSpan.textContent.replace(/\[(.+?)\]/g, '{{c1::$1}}').trim();
+        // [word] marks the cloze, but [...] is an ellipsis
+        const edited = textSpan.textContent.replace(/\[(?!(?:\.{3}|…)\])(.+?)\]/g, '{{c1::$1}}').trim();
         if (edited) item.text = edited;
         renderTray();
       });
@@ -724,8 +726,12 @@
 
   function addStagedToAnki() {
     const notes = buildNotesForItems([...staged.values()]);
-    if (!notes.length) return;
-    sendNotes(notes);
+    const noCloze = (n) => n.kind === 'cloze' && !/\{\{c\d+::/.test(n.text);
+    notes.filter(noCloze).forEach((n) => n.items.forEach((it) => {
+      it.error = 'no word to hide. Double-click the sentence and put the word in [brackets].';
+    }));
+    renderTray();
+    sendNotes(notes.filter((n) => !noCloze(n)));
   }
 
   /* ================================================================== */

@@ -109,27 +109,64 @@
 
   const DOMAIN_ONLY = /^[\w-]+(\.[\w-]+)+(\/\S*)?$/;
 
-  /** Sentence in a cell of the external sources table, without the link to
-      its source and the "[...]" marks around it. */
-  function externalSentence(cell) {
-    const copy = cell.cloneNode(true);
-    copy.querySelectorAll('[class*="source_url"], .lqa-badge, script, style').forEach((el) => el.remove());
+  // private-use characters delimiting highlighted words while cleaning
+  const MARK = /\ue000(\d)([^\ue001]*)\ue001/g;
+
+  /**
+   * Sentence of an example as shown without hovering over it:
+   *  - .shortened_begin and .shortened_end (text only revealed on hover)
+   *    become "[...]" (.shortened_begin2 is visible, so it stays)
+   *  - the page's own "[...]" placeholders and the source link are dropped
+   * `marks` are the highlighted words: { start, end, weight }, with the
+   * weight from Linguee's classes b1 (weak match) to b5 (strong match).
+   */
+  function exampleSentence(el) {
+    const copy = el.cloneNode(true);
+    copy.querySelectorAll(
+      '.placeholder_begin, .placeholder_begin2, .placeholder_end, .placeholder_end2, [class*="source_url"], .lqa-badge, script, style'
+    ).forEach((n) => n.remove());
     copy.querySelectorAll('a').forEach((a) => {
       if (DOMAIN_ONLY.test(cleanInline(a.textContent))) a.remove();
     });
-    return cleanInline(copy.textContent)
-      .replace(/^(\[(\.{3}|…)\]\s*)+|(\s*\[(\.{3}|…)\])+$/g, '');
+    copy.querySelectorAll('.shortened_begin, .shortened_end').forEach((n) => n.replaceWith(' [...] '));
+    copy.querySelectorAll('b, strong').forEach((b) => {
+      if (b.parentElement && b.parentElement.closest('b, strong')) return;
+      const level = b.className.match(/(?:^|\s)b([1-5])(?:\s|$)/);
+      b.replaceWith('\ue000' + (level ? level[1] : 5) + b.textContent + '\ue001');
+    });
+    const marked = cleanInline(copy.textContent
+      .replace(/(\ue000\d)\s+/g, ' $1')
+      .replace(/\s+\ue001/g, '\ue001 '));
+
+    let text = '';
+    let last = 0;
+    const marks = [];
+    for (const m of marked.matchAll(MARK)) {
+      text += marked.slice(last, m.index);
+      if (m[2]) marks.push({ start: text.length, end: text.length + m[2].length, weight: Number(m[1]) });
+      text += m[2];
+      last = m.index + m[0].length;
+    }
+    return { text: text + marked.slice(last), marks };
   }
 
-  /** Highlighted query match; adjacent highlighted words count as one. */
-  function highlighted(cell, sentence) {
-    let target = '';
-    for (const b of cell.querySelectorAll('b, strong')) {
-      const next = cleanInline(target + ' ' + b.textContent);
-      if (!sentence.includes(next)) break;
-      target = next;
+  /** Most likely cloze: the strongest highlighted word, together with
+      adjacent words that are highlighted (almost) as strongly. */
+  function bestMark({ text, marks }) {
+    const top = Math.max(0, ...marks.map((m) => m.weight));
+    const runs = [];
+    for (const m of marks) {
+      if (m.weight < top - 1) continue;
+      const run = runs[runs.length - 1];
+      if (run && /^[\s-]*$/.test(text.slice(run.end, m.start))) {
+        run.end = m.end;
+        run.score += m.weight;
+        run.top = Math.max(run.top, m.weight);
+      } else {
+        runs.push({ start: m.start, end: m.end, score: m.weight, top: m.weight });
+      }
     }
-    return target;
+    return runs.filter((r) => r.top === top).sort((a, b) => b.score - a.score)[0] || null;
   }
 
   const linguee = {
@@ -224,56 +261,47 @@
       });
 
       /* --- usage examples (dictionary + external sources) ----------- */
+      // Each sentence of a pair can become a card, with the other as extra:
+      // the query's language comes first, the one translated into second.
       const seenExamples = new Set();
-      doc.querySelectorAll('.example').forEach((ex) => {
-        const texts = ex.querySelectorAll('.text');
-        if (!texts.length) return;
-        const src = texts[0];
-        const sentence = h.cleanText(src);
-        if (!sentence || sentence.length < 12) return;
-        const key = sentence.toLowerCase();
+      const translations = results.filter((r) => r.kind === 'translation').map((r) => r.text);
+      const addPair = (els, tags) => {
+        const [src, dst] = els.map((el) => ({ el, ...exampleSentence(el) })).filter((c) => c.text);
+        if (!src) return;
+        const key = src.text.toLowerCase() + '|' + (dst ? dst.text.toLowerCase() : '');
         if (seenExamples.has(key)) return;
         seenExamples.add(key);
 
-        const target =
-          (src.querySelector('b, strong') || {}).textContent ||
-          h.findWordIn(sentence, headword);
-        const clozeText = h.buildCloze(sentence, target, headword);
-        if (!clozeText) return;
+        const add = (side, other, words, fallback) => {
+          const mark = bestMark(side);
+          const target = mark
+            ? side.text.slice(mark.start, mark.end)
+            : words.map((w) => h.findWordIn(side.text, w)).find(Boolean);
+          results.push({
+            kind: 'example',
+            text: h.buildCloze(side.text, target, fallback, mark ? mark.start : -1),
+            extra: other ? other.text : '',
+            tags,
+            word: headword,
+            langs,
+            anchor: side.el
+          });
+        };
+        add(src, dst, [headword], headword);
+        // no fallback: the query is not a word of this sentence's language
+        if (dst) add(dst, src, translations, '');
+      };
 
-        results.push({
-          kind: 'example',
-          text: clozeText,
-          extra: texts[1] ? h.cleanText(texts[1]) : '',
-          tags: ex.closest('#translate') ? ['external'] : [],
-          word: headword,
-          langs,
-          anchor: ex
-        });
+      doc.querySelectorAll('.example').forEach((ex) => {
+        const texts = [...ex.querySelectorAll('.text')].slice(0, 2);
+        if (!texts.length || exampleSentence(texts[0]).text.length < 12) return;
+        addPair(texts, ex.closest('#translate') ? ['external'] : []);
       });
 
-      // External ("unverified") sources: one table row per sentence pair,
-      // with the query's language in the first cell
+      // External ("unverified") sources: one table row per sentence pair
       doc.querySelectorAll('#result_container tr').forEach((row) => {
-        const cells = [...row.cells]
-          .map((el) => ({ el, text: externalSentence(el) }))
-          .filter((c) => c.text);
-        if (cells.length < 2) return;
-        const [src, dst] = cells;
-        const key = src.text.toLowerCase() + '|' + dst.text.toLowerCase();
-        if (seenExamples.has(key)) return;
-        seenExamples.add(key);
-
-        const target = highlighted(src.el, src.text) || h.findWordIn(src.text, headword);
-        results.push({
-          kind: 'example',
-          text: h.buildCloze(src.text, target, headword),
-          extra: dst.text,
-          tags: ['external'],
-          word: headword,
-          langs,
-          anchor: src.el
-        });
+        const cells = [...row.cells].filter((el) => exampleSentence(el).text);
+        if (cells.length >= 2) addPair(cells.slice(0, 2), ['external']);
       });
 
       return { word: headword, langs, results };
