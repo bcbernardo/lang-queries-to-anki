@@ -124,6 +124,27 @@ async function openPage(profile, url = 'https://www.linguee.com/english-spanish/
   assert([...anki.notes.values()].pop().Back.includes('something else'), 'edited text was sent');
   assert((await openPage(B)).marks() === 't1,t2,p1,e1', 'edited card still marks its source result');
 
+  // the page's own keyboard shortcuts do not see what is typed in the tray
+  page = await openPage(A);
+  page.click('t1', true);
+  let seen = 0;
+  for (const type of ['keydown', 'keypress', 'keyup']) {
+    page.win.document.addEventListener(type, () => seen++, true);
+    page.win.document.addEventListener(type, () => seen++);
+  }
+  const field = page.win.document.querySelector('.lqa-item-text');
+  field.tabIndex = 0; // jsdom cannot focus contenteditable elements
+  const press = (el, key) => ['keydown', 'keypress', 'keyup']
+    .map((type) => el.dispatchEvent(new page.win.KeyboardEvent(type, { key, bubbles: true, cancelable: true }))).every(Boolean);
+  field.dispatchEvent(new page.win.MouseEvent('dblclick', { bubbles: true }));
+  assert(press(field, '[') && press(field, ']') && seen === 0, 'keys typed in the tray are hidden from the page, but still typed');
+  field.textContent = 'edited';
+  press(field, 'Enter');
+  assert(!field.isConnected && page.win.document.querySelector('.lqa-item-text').textContent === 'edited', 'Enter still saves the edit');
+  seen = 0;
+  press(page.win.document.body, '[');
+  assert(seen === 6, 'keys outside the tray reach the page as usual');
+
   // deletion / edit in Anki
   anki.notes.delete([...anki.notes].find(([, f]) => f.Text)[0]);
   const [phraseId, phrase] = [...anki.notes].find(([, f]) => /say/.test(f.Front || ''));

@@ -410,20 +410,37 @@
   /* Tray rendering                                                      */
   /* ================================================================== */
 
+  let editing = null; // tray element being edited
+
+  // Keys typed in the tray must not reach the page: Linguee, for one, moves
+  // the focus to its search box on "[" and "]". Capturing on window comes
+  // before any listener of the page on the document or below.
+  for (const type of ['keydown', 'keypress', 'keyup']) {
+    window.addEventListener(type, (ev) => {
+      if (!editing || !editing.contains(ev.target)) return;
+      ev.stopImmediatePropagation();
+      if (type === 'keydown' && ev.key === 'Enter') {
+        ev.preventDefault();
+        editing.blur();
+      }
+    }, true);
+  }
+
   /** Double-click to edit; leaving the element or Enter saves. */
   function makeEditable(el, save) {
     el.title = 'Double-click to edit';
     el.addEventListener('dblclick', () => {
       el.contentEditable = 'true';
+      editing = el;
       el.focus();
       document.execCommand && document.getSelection().selectAllChildren(el);
     });
     el.addEventListener('blur', () => {
       el.contentEditable = 'false';
+      editing = null;
       save(el.textContent);
       renderTray();
     });
-    el.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); el.blur(); } });
   }
 
   function renderTray() {
