@@ -178,6 +178,21 @@
   padding: 4px 8px 4px 6px;
 }
 
+.lqa-item {
+  flex-wrap: wrap;
+}
+
+/* cloze: the hidden expression in the other language */
+.lqa-item-intro {
+  flex-basis: 100%;
+  padding-left: 22px;
+  font-size: 12px;
+}
+
+.lqa-intro-text:empty::before {
+  content: "(none)";
+}
+
 .lqa-item:hover {
   background: #f2f7fd;
 }
@@ -248,7 +263,8 @@
   outline: none;
 }
 
-.lqa-item-text[contenteditable="true"] {
+.lqa-item-text[contenteditable="true"],
+.lqa-intro-text[contenteditable="true"] {
   background: #fffbe8;
   box-shadow: 0 0 0 2px #ffd75e inset;
   border-radius: 4px;

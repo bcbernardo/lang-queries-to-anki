@@ -55,6 +55,8 @@ assert(!!cl && cl.deck === SETTINGS.deck && cl.model === 'Cloze', 'cloze note ma
 assert(cl.text === 'She said {{c1::hello}} and smiled at me.', 'cloze text preserved');
 assert(cl.extra.includes('<b>hello</b>') && cl.extra.includes('sonrió'), 'cloze extra has word + parallel sentence');
 
+assert(cl.intro === '' && buildNotesForItems([{ kind: 'example', text: '{{c1::a}}', intro: 'b & c' }])[0].intro === 'b &amp; c', 'cloze introduction, escaped');
+
 // ---- native language is not tagged, unless it is the only one ----
 const langTagsOf = (...codes) => noteTags('translation', { langs: { codes } }).filter(t => t.startsWith('lang:')).join();
 assert(langTagsOf('pt', 'en') === 'lang:en' && langTagsOf('en', 'pt') === 'lang:en', 'no tag for the native language');

@@ -126,6 +126,30 @@ const lingueeHtml = `
   assert(ex[3].text === 'Entre em contato.' && buildCloze('em casa, em paz', 'em', '', 9) === 'em casa, {{c1::em}} paz', 'no guess without a clue; repeated word clozed at its position');
 }
 
+// cloze introduction: the equivalent expression in the other column
+{
+  const html = `<html><body><input id="queryinput" value="touch base">
+  <div id="dictionary"><div class="example_lines inexact"><h2 class="lemma_desc"><a class="dictLink">touch base with sb.</a></h2>
+      <div class="translation"><a class="dictLink">conversar com alguém</a></div>
+      <div class="translation"><a class="dictLink">entrar em contato com alguém</a></div></div>
+    <div class="inexact"><div class="translation"><a class="dictLink">toque</a></div></div></div>
+  <table id="result_container"><tbody>
+    <tr><td>very little time <b class="b2">to</b> <b class="b5">touch</b> <b class="b5">base</b> <b class="b3">with</b> your business</td>
+        <td>pouco tempo <b class="b2">para</b> <b class="b3">conversar</b> <b class="b2">com</b> a <b class="b4">razão</b> da sua empresa</td></tr>
+    <tr><td>We will <b class="b5">touch</b> <b class="b5">base</b>.</td><td>Vamos entrar <b class="b1">em</b> <b class="b5">contato</b> logo.</td></tr>
+    <tr><td>Let us <b class="b5">touch</b> <b class="b5">base</b>.</td><td>Um <b class="b2">toque</b> e <b class="b4">falamos</b>.</td></tr>
+    <tr><td>Time to touch base now.</td><td>Hora de agir.</td></tr>
+  </tbody></table></body></html>`;
+  const { info } = run('linguee', html, 'https://www.linguee.com.br/portugues-ingles/search?query=touch+base');
+  const ex = info.results.filter(r => r.kind === 'example');
+  const intros = ex.map(e => e.intro).join('; ');
+  assert(ex[0].text.includes('to {{c1::touch base}} with') && ex[0].intro === 'conversar', 'intro: suggested translation beats a stronger stray highlight: ' + ex[0].intro);
+  assert(ex[1].text.includes('para {{c1::conversar}} com') && ex[1].intro === 'touch base', 'intro: right column gets the original expression');
+  assert(ex[2].intro === 'entrar em contato' && ex[3].text.includes('{{c1::entrar em contato}}'), 'intro: partly highlighted suggestion is completed');
+  assert(ex[4].intro === 'falamos', 'intro: no suggestion in the sentence: strongest highlight, "See also" ignored');
+  assert(ex[6].intro === 'conversar com alguém' && ex[7].intro === 'touch base', 'intro: no clue in the sentence: first suggestion: ' + intros);
+}
+
 /* ------------------------------ Thesaurus ------------------------------ */
 const thesaurusHtml = `
 <html><body>

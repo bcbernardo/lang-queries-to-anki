@@ -410,6 +410,22 @@
   /* Tray rendering                                                      */
   /* ================================================================== */
 
+  /** Double-click to edit; leaving the element or Enter saves. */
+  function makeEditable(el, save) {
+    el.title = 'Double-click to edit';
+    el.addEventListener('dblclick', () => {
+      el.contentEditable = 'true';
+      el.focus();
+      document.execCommand && document.getSelection().selectAllChildren(el);
+    });
+    el.addEventListener('blur', () => {
+      el.contentEditable = 'false';
+      save(el.textContent);
+      renderTray();
+    });
+    el.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); el.blur(); } });
+  }
+
   function renderTray() {
     if (!els.items) return;
     const items = [...staged.values()];
@@ -438,21 +454,12 @@
       const kindLabel = (window.LQA_KIND_LABELS || {})[item.kind] || item.kind;
       const textSpan = document.createElement('span');
       textSpan.className = 'lqa-item-text';
-      textSpan.title = 'Double-click to edit';
       textSpan.innerHTML = escapeHtml(item.text).replace(/\{\{c1::(.*?)\}\}/g, '<b class="lqa-cloze">[$1]</b>');
-      textSpan.addEventListener('dblclick', () => {
-        textSpan.contentEditable = 'true';
-        textSpan.focus();
-        document.execCommand && document.getSelection().selectAllChildren(textSpan);
-      });
-      textSpan.addEventListener('blur', () => {
-        textSpan.contentEditable = 'false';
+      makeEditable(textSpan, (value) => {
         // [word] marks the cloze, but [...] is an ellipsis
-        const edited = textSpan.textContent.replace(/\[(?!(?:\.{3}|…)\])(.+?)\]/g, '{{c1::$1}}').trim();
+        const edited = value.replace(/\[(?!(?:\.{3}|…)\])(.+?)\]/g, '{{c1::$1}}').trim();
         if (edited) item.text = edited;
-        renderTray();
       });
-      textSpan.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); textSpan.blur(); } });
 
       const kind = document.createElement('span');
       kind.className = 'lqa-item-kind lqa-kind-' + item.kind;
@@ -481,6 +488,17 @@
         tags.className = 'lqa-dim';
         tags.textContent = ' (' + item.tags.filter(Boolean).join(', ') + ')';
         li.appendChild(tags);
+      }
+      if (item.intro !== undefined) {
+        const intro = document.createElement('div');
+        intro.className = 'lqa-item-intro lqa-dim';
+        intro.textContent = 'intro: ';
+        const value = document.createElement('span');
+        value.className = 'lqa-intro-text';
+        value.textContent = item.intro;
+        makeEditable(value, (v) => { item.intro = v.trim(); });
+        intro.appendChild(value);
+        li.appendChild(intro);
       }
       if (item.error) {
         const error = document.createElement('div');
@@ -605,6 +623,7 @@
           model: modelFor(category),
           text: item.text,
           extra: extraBits.join('<br>'),
+          intro: escapeHtml(item.intro || ''),
           tags: noteTags(category, item),
           label: (item.word ? item.word + ': ' : '') + truncate(item.text, 50)
         }, [item]));

@@ -42,6 +42,16 @@ eval(src.slice(src.indexOf('async function modelFieldNames'), src.indexOf('async
   f = await mapFields({ kind: 'cloze', model: 'Custom Vocab', text: 'T', extra: 'E' });
   assert(f.Word === 'T' && f.Definition === 'E', 'custom model cloze: positional');
 
+  // introduction field, wherever it is
+  fakeFields['Cloze intro'] = ['Text', 'Introduction', 'Back Extra'];
+  f = await mapFields({ kind: 'cloze', model: 'Cloze intro', text: 'T', extra: 'E', intro: 'I' });
+  assert(f.Text === 'T' && f.Introduction === 'I' && f['Back Extra'] === 'E', 'cloze: introduction field');
+  fakeFields['Omissão'] = ['Introdução', 'Texto', 'Verso Extra'];
+  f = await mapFields({ kind: 'cloze', model: 'Omissão', text: 'T', extra: 'E', intro: 'I' });
+  assert(f['Introdução'] === 'I' && f.Texto === 'T' && f['Verso Extra'] === 'E', 'cloze: introduction as first field, in Portuguese');
+  f = await mapFields({ kind: 'cloze', model: 'Cloze', text: 'T', extra: 'E', intro: 'I' });
+  assert(f.Text === 'T' && f.Extra === 'I<br>E', 'cloze: no introduction field, goes to the extra one');
+
   // single-field model must not crash
   fakeFields['Tiny'] = ['Only'];
   f = await mapFields({ kind: 'meaning', model: 'Tiny', front: 'W', back: 'B' });

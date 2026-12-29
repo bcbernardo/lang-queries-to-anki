@@ -101,7 +101,11 @@ hidden. This includes the unverified external sources, where both columns have a
 ✚: the sentence you click becomes the cloze card and the other one its *Extra*.
 The hidden word is the one Linguee highlights most strongly; to change it,
 double-click the sentence in the tray and move the `[brackets]`. Text that
-Linguee only reveals on hover is replaced with `[...]`.
+Linguee only reveals on hover is replaced with `[...]`. The equivalent of the
+hidden expression in the other language goes in the note type's introduction
+field (any field with “intro” in its name, e.g. *Introduction* or *Introdução*;
+without one, at the top of *Extra*). It is found from Linguee's highlights and
+suggested translations, and can be edited in the tray.
 Translations in the *Examples* section go on a card of their own headword
 (e.g. *“touch base with sb.” → “falar com alguém”*).
 

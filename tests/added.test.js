@@ -206,7 +206,12 @@ async function openPage(profile, url = 'https://www.linguee.com/english-spanish/
   const edit = page.win.document.querySelector('.lqa-item-text');
   edit.textContent = '[...] Entraremos em [breve].';
   edit.dispatchEvent(new page.win.FocusEvent('blur'));
+  const intro = page.win.document.querySelector('.lqa-intro-text');
+  assert(intro.textContent === 'touch base', 'introduction shown in the tray');
+  intro.textContent = 'soon';
+  intro.dispatchEvent(new page.win.FocusEvent('blur'));
   await page.add();
+  assert([...anki.notes.values()].pop().Extra.startsWith('soon<br>'), 'and can be edited there');
   assert([...anki.notes.values()].pop().Text === '[...] Entraremos em {{c1::breve}}.', 'brackets set the cloze, the ellipsis stays');
   page = await openPage(B, tbUrl, tb);
   assert(page.marks() === 'x0,x1,x2,x3', 'and all are marked: ' + page.marks());

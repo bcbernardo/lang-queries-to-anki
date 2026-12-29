@@ -81,10 +81,18 @@ async function mapFields(note) {
     (note.text !== undefined && note.front === undefined) ||
     !!find(/^text$/i);
   if (looksCloze) {
-    const textField = find(/^text$/i) || fields[0];
-    const extraField = find(/^extra$/i) || fields[1];
+    // e.g. "Introduction" or "Introdução"
+    const introField = fields.length > 1 ? find(/intro/i) : undefined;
+    const others = fields.filter((f) => f !== introField);
+    const textField = find(/^text$/i) || others[0];
+    const extraField = find(/^extra$/i) || others.find((f) => f !== textField);
     const out = { [textField]: note.text || '' };
-    if (extraField) out[extraField] = note.extra || '';
+    let extra = note.extra || '';
+    if (note.intro) {
+      if (introField) out[introField] = note.intro;
+      else extra = note.intro + (extra ? '<br>' + extra : ''); // no such field
+    }
+    if (extraField) out[extraField] = extra;
     return out;
   }
   const frontField = find(/^front$/i) || fields[0];

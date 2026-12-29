@@ -16,6 +16,7 @@
  *                         // is the *cloze text* built with helpers.cloze)
  *   tags: [],             // small labels (region, register, sense group…)
  *   extra,                // secondary info (definition for examples, etc.)
+ *   intro,                // cloze only: the hidden expression in the other language
  *   word, pos, ipa,       // headword info captured at scan time
  *   anchor: Element       // element to decorate
  * }
@@ -169,6 +170,66 @@
     return runs.filter((r) => r.top === top).sort((a, b) => b.score - a.score)[0] || null;
   }
 
+  // "somebody / something" slots in dictionary entries ("touch base with sb.")
+  const SLOT = /^(sb|sth|smb|smth|somebody|someone|something|one's|algu[eé]m|algo|alg|algn|alguien|qn|qc|qqn|qqch|qch|jmd|jmdn|jmdm|jdn|jdm|etw|qualcuno|qualcosa)$/i;
+
+  /** Words of a text with their positions. */
+  function wordsOf(text) {
+    return [...text.matchAll(/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu)]
+      .map((m) => ({ text: m[0].toLowerCase(), start: m.index, end: m.index + m[0].length }));
+  }
+
+  /** Same word, tolerating inflection (conversar / conversamos). */
+  function sameWord(a, b) {
+    if (a === b) return true;
+    let n = 0;
+    while (n < a.length && a[n] === b[n]) n++;
+    return n >= 4 && Math.max(a.length, b.length) - n <= 5;
+  }
+
+  /** Words to look for from a suggested translation, without its slots. When
+      the entry is the query plus a complement ("touch base" + "with sb."),
+      the preposition goes too: "conversar com alguém" → "conversar". */
+  function suggestionWords(text, entry, query) {
+    const words = wordsOf(text).map((w) => w.text);
+    const hadSlot = words.length > 1 && SLOT.test(words[words.length - 1]);
+    const bare = words.filter((w) => !SLOT.test(w));
+    const rest = wordsOf(entry.toLowerCase().replace(query.toLowerCase(), ''));
+    if (hadSlot && bare.length > 1 && bare[bare.length - 1].length <= 4 && rest.some((w) => !SLOT.test(w.text))) bare.pop();
+    return bare;
+  }
+
+  /**
+   * Where the queried expression (or its equivalent) is in a sentence.
+   * A suggested expression that is at least partly highlighted wins, joined
+   * with the strongest highlight if they touch; then the strongest highlight;
+   * and without any highlight, a suggestion found in the text.
+   */
+  function locateExpression(side, suggestions) {
+    const words = wordsOf(side.text);
+    const found = [];
+    for (const wanted of suggestions) {
+      if (!wanted.length) continue;
+      for (let i = 0; i + wanted.length <= words.length; i++) {
+        if (!wanted.every((w, k) => sameWord(w, words[i + k].text))) continue;
+        const span = { start: words[i].start, end: words[i + wanted.length - 1].end, size: wanted.length };
+        // not across a "[...]" or a sentence end
+        if (/[.!?;:[\]]/.test(side.text.slice(span.start, span.end))) continue;
+        span.score = side.marks
+          .filter((m) => m.start < span.end && span.start < m.end)
+          .reduce((sum, m) => sum + m.weight, 0);
+        found.push(span);
+      }
+    }
+    const best = found
+      .filter((s) => s.score || !side.marks.length)
+      .sort((a, b) => b.size - a.size || b.score - a.score)[0];
+    const mark = bestMark(side);
+    if (!best || !mark) return best || mark;
+    if (mark.start >= best.end || best.start >= mark.end) return best;
+    return { start: Math.min(best.start, mark.start), end: Math.max(best.end, mark.end) };
+  }
+
   const linguee = {
     id: 'linguee',
     label: 'Linguee',
@@ -187,6 +248,7 @@
 
       /* --- translations (exact + inexact sections) ------------------ */
       const seenTranslations = new Set();
+      const suggested = []; // translations of the query itself
       doc.querySelectorAll('a.dictLink').forEach((link) => {
         // ignore the lemma headers (the source-side entries themselves) and
         // the phrase/example lines (handled separately below)
@@ -222,6 +284,8 @@
           langs,
           anchor
         });
+        // "See also" entries translate other words, e.g. just "touch"
+        if (section || !link.closest('.inexact')) suggested.push({ text, entry: itemWord });
       });
 
       /* --- phrases & fixed expressions with their translations ------ */
@@ -264,7 +328,8 @@
       // Each sentence of a pair can become a card, with the other as extra:
       // the query's language comes first, the one translated into second.
       const seenExamples = new Set();
-      const translations = results.filter((r) => r.kind === 'translation').map((r) => r.text);
+      const queryWords = [wordsOf(headword).map((w) => w.text)];
+      const translationWords = suggested.map((s) => suggestionWords(s.text, s.entry, headword));
       const addPair = (els, tags) => {
         const [src, dst] = els.map((el) => ({ el, ...exampleSentence(el) })).filter((c) => c.text);
         if (!src) return;
@@ -272,24 +337,28 @@
         if (seenExamples.has(key)) return;
         seenExamples.add(key);
 
-        const add = (side, other, words, fallback) => {
-          const mark = bestMark(side);
-          const target = mark
-            ? side.text.slice(mark.start, mark.end)
-            : words.map((w) => h.findWordIn(side.text, w)).find(Boolean);
+        const at = (side, suggestions) => {
+          const span = side && locateExpression(side, suggestions);
+          return span ? { ...span, text: side.text.slice(span.start, span.end) } : null;
+        };
+        const inSrc = at(src, queryWords);
+        const inDst = at(dst, translationWords);
+        const add = (side, other, found, fallback, intro) => {
+          const target = found ? found.text : fallback && h.findWordIn(side.text, fallback);
           results.push({
             kind: 'example',
-            text: h.buildCloze(side.text, target, fallback, mark ? mark.start : -1),
+            text: h.buildCloze(side.text, target, fallback, found ? found.start : -1),
             extra: other ? other.text : '',
+            intro,
             tags,
             word: headword,
             langs,
             anchor: side.el
           });
         };
-        add(src, dst, [headword], headword);
+        add(src, dst, inSrc, headword, inDst ? inDst.text : (suggested[0] || { text: '' }).text);
         // no fallback: the query is not a word of this sentence's language
-        if (dst) add(dst, src, translations, '');
+        if (dst) add(dst, src, inDst, '', inSrc ? inSrc.text : headword);
       };
 
       doc.querySelectorAll('.example').forEach((ex) => {
