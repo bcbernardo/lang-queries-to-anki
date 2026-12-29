@@ -61,6 +61,21 @@ win.eval(read('content/main.js'));
   assert(!!launcher, 'launcher rendered');
   assert(doc.querySelector('.lqa-tray').hidden === true, 'tray starts hidden');
 
+  // …and really are hidden, with the stylesheet applied
+  const style = doc.createElement('style');
+  style.textContent = read('content/content.css');
+  doc.head.appendChild(style);
+  const tray = doc.querySelector('.lqa-tray');
+  const visible = (el) => win.getComputedStyle(el).display !== 'none';
+  assert(!visible(tray) && !visible(doc.querySelector('.lqa-toolbar')), 'tray and selection toolbar not displayed at first');
+  launcher.click();
+  assert(visible(tray), 'launcher shows the tray');
+  launcher.click();
+  assert(!visible(tray), 'launcher hides the tray');
+  launcher.click();
+  doc.querySelector('.lqa-tray-close').click();
+  assert(!visible(tray), 'X hides the tray');
+
   // 3. stage a translation by clicking its badge
   badges[0].dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
   assert(badges[0].classList.contains('lqa-on'), 'badge marked as staged');

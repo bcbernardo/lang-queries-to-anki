@@ -408,3 +408,9 @@
   from { opacity: 0; transform: translateY(8px); }
   to   { opacity: 1; transform: translateY(0); }
 }
+
+/* The `display` values above would otherwise win over the browser's own rule
+   for the hidden attribute, leaving the tray and the toolbar always visible. */
+.lqa-ui-root [hidden] {
+  display: none !important;
+}
