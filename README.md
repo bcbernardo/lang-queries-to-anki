@@ -205,3 +205,7 @@ tools/make_icons.py        icon generator
   is the only file that needs updating.
 - Duplicate detection uses AnkiConnect’s own check (per deck) and is
   reported as a toast, never an error.
+
+## License
+
+[MIT](LICENSE)
