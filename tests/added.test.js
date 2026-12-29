@@ -145,6 +145,24 @@ async function openPage(profile, url = 'https://www.linguee.com/english-spanish/
   press(page.win.document.body, '[');
   assert(seen === 6, 'keys outside the tray reach the page as usual');
 
+  // special characters: readable in the tray, escaped exactly once in Anki
+  page = await openPage(newProfile());
+  page.click('e1', true);
+  const sentence = () => page.win.document.querySelector('.lqa-item-text');
+  assert(sentence().textContent === `She said "[hello]" & didn't smile.`, 'tray shows quotes as such: ' + sentence().textContent);
+  assert(!/&(quot|amp|#39);/.test(page.badge('e1').title), 'and so does the button title');
+  const sent = [];
+  const send = page.win.chrome.runtime.sendMessage;
+  page.win.chrome.runtime.sendMessage = (msg, cb) => (msg.notes ? (sent.push(...msg.notes), cb({ ok: false, error: 'x' })) : send(msg, cb));
+  await page.add();
+  sentence().dispatchEvent(new page.win.FocusEvent('blur')); // saved unchanged
+  await page.add();
+  assert(sent[0].text === 'She said &quot;{{c1::hello}}&quot; &amp; didn&#39;t smile.' && sent[1].text === sent[0].text, 'saving without changes keeps the card as is');
+  sentence().textContent = '"A" <b> & [c]';
+  sentence().dispatchEvent(new page.win.FocusEvent('blur'));
+  await page.add();
+  assert(sent[2].text === '&quot;A&quot; &lt;b&gt; &amp; {{c1::c}}', 'edited text is escaped too');
+
   // deletion / edit in Anki
   anki.notes.delete([...anki.notes].find(([, f]) => f.Text)[0]);
   const [phraseId, phrase] = [...anki.notes].find(([, f]) => /say/.test(f.Front || ''));

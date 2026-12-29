@@ -45,6 +45,26 @@
       .replace(/'/g, '&#39;');
   }
 
+  /** Only cloze items hold HTML (see buildCloze); the others are plain text. */
+  const isHtmlItem = (item) => item.kind === 'example' || item.kind === 'cloze';
+
+  /** Text of an item as people read it, e.g. with " instead of &quot;. */
+  function shownText(item) {
+    if (!isHtmlItem(item)) return String(item.text || '');
+    return String(item.text || '')
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'")
+      .replace(/&amp;/g, '&');
+  }
+
+  /** The reverse of shownText, for text edited in the tray. */
+  function setShownText(item, text) {
+    item.text = isHtmlItem(item) ? escapeHtml(text).replace(/\n/g, '<br>') : text;
+  }
+
   function cleanText(el) {
     return (el.textContent || '')
       .replace(/[\u200b\u200e\u200f\ufeff]/g, '')
@@ -254,7 +274,7 @@
     const isAdded = added.has(item.key);
     if (btn.firstChild && btn.classList.contains('lqa-added') === isAdded) return;
     const kindLabel = (window.LQA_KIND_LABELS || {})[item.kind] || item.kind;
-    const label = truncate(item.text, 80).replace(/\{\{c1::(.*?)\}\}/g, '[$1]');
+    const label = truncate(shownText(item), 80).replace(/\{\{c1::(.*?)\}\}/g, '[$1]');
     btn.classList.toggle('lqa-added', isAdded);
     btn.title = isAdded
       ? 'Already in Anki (' + kindLabel + '): ' + label + ' — Shift+click to add it again'
@@ -334,7 +354,7 @@
 
   function onBadgeClick(btn, item, force) {
     if (added.has(item.key) && !staged.has(btn) && !force) {
-      toastAlreadyAdded(item.text);
+      toastAlreadyAdded(shownText(item));
       return;
     }
     // keyed by badge element so tray removal can un-stage it
@@ -471,11 +491,11 @@
       const kindLabel = (window.LQA_KIND_LABELS || {})[item.kind] || item.kind;
       const textSpan = document.createElement('span');
       textSpan.className = 'lqa-item-text';
-      textSpan.innerHTML = escapeHtml(item.text).replace(/\{\{c1::(.*?)\}\}/g, '<b class="lqa-cloze">[$1]</b>');
+      textSpan.innerHTML = escapeHtml(shownText(item)).replace(/\{\{c1::(.*?)\}\}/g, '<b class="lqa-cloze">[$1]</b>');
       makeEditable(textSpan, (value) => {
         // [word] marks the cloze, but [...] is an ellipsis
         const edited = value.replace(/\[(?!(?:\.{3}|…)\])(.+?)\]/g, '{{c1::$1}}').trim();
-        if (edited) item.text = edited;
+        if (edited) setShownText(item, edited);
       });
 
       const kind = document.createElement('span');
