@@ -242,7 +242,33 @@ const cambridgeHtml = `
   assert(ex.length === 2, `cambridge: 2 examples (got ${ex.length})`);
   const e1 = ex.find(e => e.text.includes('essay'));
   assert(e1.text.includes('{{c1::happy}}'), 'cambridge: example clozed via stem: ' + e1.text);
-  assert(e1.extra.includes('pleasure'), 'cambridge: definition attached to example');
+  assert(e1.intro === 'feeling, showing, or causing pleasure or satisfaction' && !e1.extra, 'cambridge: definition as cloze introduction');
+}
+
+// related words marked up as headwords, before and after the examples
+{
+  const item = (w) => `<div class="item"><a href="/dictionary/english/${w}"><span class="hw dhw">${w}</span> <span class="pos">adjective</span></a></div>`;
+  const box = (...w) => `<div class="smartt"><header><strong>SMART Vocabulary: related words and phrases</strong></header><a href="/topics/x/">Topic</a>
+    ${w.map(item).join('')}<span class="hw">profligacy</span><p>You can also find related words in the topics: <a href="/topics/y/">Spending</a></p></div>`;
+  const def = (id, text, eg) => `<div class="pr dsense"><div class="def-block ddef_block"><div class="ddef_h"><span class="epp-xref">C2</span><div class="def ddef_d db" id="${id}">${text}</div></div>
+    <div class="def-body ddef_b">${eg.map((e) => `<div class="examp dexamp"><span class="eg deg">${e}</span></div>`).join('')}</div></div>`;
+  const html = `<html><body><ul><li><a class="hw" href="/dictionary/english/zebra">zebra</a></li></ul>
+    <div class="pr entry-body__el"><div class="pos-header dpos-h"><span class="hw dhw">profligacy</span> <span class="pos dpos">noun</span><span class="uk"><span class="ipa dipa">ˈprɒf</span></span></div>
+    ${def('p1', 'the fact of <a>spending</a> money in a wasteful way: ', ['The <b>sheer</b> profligacy of it shocked him.', 'Nobody expected <b>that</b> outcome.'])}${box('abstemious', 'splurge')}</div>
+    ${def('p2', 'a very large amount', ['A profligate amount of things.'])}${box('ample')}</div></div></body></html>`;
+  const { info } = run('cambridge', html, 'https://dictionary.cambridge.org/dictionary/english/profligacy');
+  const of = (kind) => info.results.filter(r => r.kind === kind);
+  assert(info.word === 'profligacy' && info.results.every(r => r.word === 'profligacy'), 'cambridge: word never taken from the related words');
+  assert(of('meaning').map(m => m.anchor.id + '=' + m.text).join('; ') === 'p1=the fact of spending money in a wasteful way; p2=a very large amount', 'cambridge: button on the definition, no trailing colon');
+  assert(of('meaning').every(m => m.pos === 'noun' && m.ipa === 'ˈprɒf'), 'cambridge: pos+ipa from the entry header');
+  assert(of('example').map(e => e.text).join('; ') === 'The sheer {{c1::profligacy}} of it shocked him.; Nobody expected that outcome.<br><br>{{c1::profligacy}}; A {{c1::profligate}} amount of things.',
+    'cambridge: the entry word is the cloze: ' + of('example').map(e => e.text).join('; '));
+  assert(of('synonym').map(s => s.text).join() === 'abstemious,splurge,ample', 'cambridge: related words, without topics or the word itself: ' + of('synonym').map(s => s.text));
+  const at = (hostname) => ADAPTERS.some(a => a.matches({ hostname }));
+  assert(at('dictionary.cambridge.org') && !at('www.cambridge.org') && !at('cambridge.org'), 'cambridge: only the dictionary subdomain');
+  const manifest = JSON.parse(fs.readFileSync(root + '/manifest.json', 'utf8'));
+  assert([...manifest.host_permissions, ...manifest.content_scripts[0].matches].filter(m => /cambridge/.test(m)).every(m => m === '*://dictionary.cambridge.org/*'), 'manifest: same');
+  assert(buildCloze('A party for art.', findWordIn('A party for art.', 'art'), 'art') === 'A party for {{c1::art}}.' && findWordIn('Iran is running.', 'run') === 'running', 'cloze: whole words, doubled consonants');
 }
 
 // bilingual Cambridge dictionary page: /dictionary/english-spanish/

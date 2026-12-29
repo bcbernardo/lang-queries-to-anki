@@ -17,7 +17,7 @@ filter everything in Anki’s browser instead of juggling decks.
 | Kind / tag | Trigger | Default note type | Example |
 |---|---|---|---|
 | `type:meaning` | definition buttons on Cambridge | `Basic` | *happy → feeling pleasure / willing to do something* |
-| `type:synonym` | synonym & antonym buttons on Thesaurus.com | `Basic` | *happy → cheerful, content (sad)* |
+| `type:synonym` | synonym & antonym buttons on Thesaurus.com, related words on Cambridge | `Basic` | *happy → cheerful, content (sad)* |
 | `type:translation` | translation buttons on Linguee | `Basic (and reversed card)` | *hello → hola, buenos días* (both directions) |
 | `type:phrase` | phrase/expression buttons on Linguee | `Basic (and reversed card)` | *say **hello** to sb ↔ saludar a algn* (one card per phrase) |
 | `type:cloze` | example-sentence buttons on any site | `Cloze` | *She said {{c1::hello}} and smiled at me.* |
@@ -117,10 +117,11 @@ with the word in bold hidden, and all the definitions on the page, separated by
 slashes, in the introduction field (see Linguee above).
 
 ### dictionary.cambridge.org
-Look up a word in the English dictionary. Each definition block and each
-example sentence gets a ✚. Definitions group into a *word → meanings* card
+Look up a word in the English dictionary. Each definition, each example sentence
+and each entry of the *SMART Vocabulary: related words and phrases* boxes gets a
+✚. The related words are staged as synonyms. Definitions group into a *word → meanings* card
 (with POS and IPA on the front); examples become cloze cards with the
-definition as *Extra*.
+definition in the introduction field (see Linguee above).
 
 ### Any other site
 Select any text → a small toolbar appears near the selection

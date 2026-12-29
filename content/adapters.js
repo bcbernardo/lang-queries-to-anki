@@ -572,94 +572,112 @@
   /* Cambridge Dictionary                                              */
   /* ---------------------------------------------------------------- */
 
+  /** First match of a selector that comes before `el` in the closest ancestor
+      that has one, for as long as `within(ancestor)` holds. */
+  function closestBefore(el, selector, skip, within = () => true) {
+    for (let up = el.parentElement; up && within(up); up = up.parentElement) {
+      const hit = [...up.querySelectorAll(selector)].find((x) => precedes(x, el) && !x.contains(el) && !skip(x));
+      if (hit) return hit;
+    }
+    return null;
+  }
+
+  const isEntryLink = (a) => /\/dictionary\/[^/]+\/[^/?#]+/.test(a.getAttribute('href') || '');
+
+  /** The "SMART Vocabulary: related words and phrases" boxes, found by their
+      title: the smallest element around it that also has links to entries. */
+  function smartBoxes(doc) {
+    const boxes = new Set();
+    for (const node of textNodes(doc.body)) {
+      if (!/^\s*smart\s+vocabulary/i.test(node.data)) continue;
+      let el = node.parentElement;
+      while (el && ![...el.querySelectorAll('a[href]')].some(isEntryLink)) el = el.parentElement;
+      if (el && !el.querySelector('.def, .ddef_d')) boxes.add(el);
+    }
+    return [...boxes];
+  }
+
   const cambridge = {
     id: 'cambridge',
     label: 'Cambridge Dictionary',
     matches(url) {
-      return /(^|\.)cambridge\.org$/i.test(url.hostname);
+      return url.hostname.toLowerCase() === 'dictionary.cambridge.org';
     },
 
     scan(doc, h) {
       const results = [];
       // e.g. /dictionary/english/word, /us/dictionary/english-spanish/word
-      const seg = (doc.location.pathname.match(/\/dictionary\/([a-z][a-z-]*)\//i) || [])[1];
+      const [, seg, slug] = doc.location.pathname.match(/\/dictionary\/([a-z][a-z-]*)\/([^/]*)/i) || [];
       const langNames = seg ? splitLangNames(seg) : [];
       const langs = langNames.length ? langsInfo(langNames) : langsInfo(['english']);
-      const pageWord =
-        ((doc.querySelector('.dhw, .hw') || {}).textContent || '').trim() ||
-        ((doc.querySelector('h2 .hw, h1 .hw') || {}).textContent || '').trim();
 
-      // Definition blocks: current markup (.ddef_block / .def-block) with
-      // fallback to bare .def elements on older pages.
-      const defBlocks = doc.querySelectorAll('.ddef_block, .def-block');
-      const blocks = defBlocks.length
-        ? Array.from(defBlocks)
-        : Array.from(doc.querySelectorAll('.def, .ddef_d')).map((d) => ({
-            el: d,
-            defEl: d
-          }));
+      // The related words can be marked up as headwords too: never take the
+      // entry's word (or its part of speech) from there.
+      const boxes = smartBoxes(doc);
+      const isRelated = (x) => !!x.closest('a') || boxes.some((b) => b.contains(x));
+      const HEAD = '.dhw, .hw';
+      const pageHead = [...doc.querySelectorAll(HEAD)].find((x) => !isRelated(x));
+      let pageWord = pageHead ? h.cleanText(pageHead) : '';
+      if (!pageWord && slug) {
+        try { pageWord = decodeURIComponent(slug).replace(/-/g, ' '); } catch { /* malformed URL */ }
+      }
 
-      const seenDefs = new Set();
+      /** Word, part of speech and pronunciation of the entry `el` is in. */
+      const entryOf = (el) => {
+        const head = closestBefore(el, HEAD, isRelated);
+        const word = (head && h.cleanText(head)) || pageWord;
+        // a sense can repeat the headword; the rest is in the entry's header
+        const sameEntry = (up) => {
+          const first = [...up.querySelectorAll(HEAD)].find((x) => precedes(x, el) && !isRelated(x));
+          return !first || h.cleanText(first) === word;
+        };
+        const find = (selector) => {
+          const hit = closestBefore(el, selector, isRelated, sameEntry);
+          return hit ? h.cleanText(hit) : '';
+        };
+        return { word, pos: find('.dpos, .pos'), ipa: find('.uk .ipa, .dipa, .pron .ipa').replace(/\//g, '').trim() };
+      };
+
       const seenExamples = new Set();
-
-      const handleDef = (defEl, blockEl) => {
-        const text = h.cleanText(defEl);
-        if (!text || text.length < 3) return;
-        const key = 'def|' + text.toLowerCase();
-        if (seenDefs.has(key)) return;
-        seenDefs.add(key);
-
-        const context = defEl.closest('.entry, .pr, .pv-block, .phrasal-verb-block, .idiom-block, .cl') || doc;
-        const head = ((context.querySelector('.dhw, .hw') || {}).textContent || '').trim() || pageWord;
-        const pos =
-          ((defEl.closest('.dsense, .entry, .pv-block') || context).querySelector('.dpos, .pos') || {})
-            .textContent || '';
-        const ipaEl = context.querySelector('.uk .ipa, .dipa, .pron .ipa');
-        const ipa = ipaEl ? ipaEl.textContent.replace(/[\/]/g, '').trim() : '';
-
-        const anchor = blockEl || defEl;
-        results.push({
-          kind: 'meaning',
-          text,
-          tags: [],
-          word: head,
-          pos: pos.trim(),
-          ipa,
-          anchor
-        });
+      doc.querySelectorAll('.def, .ddef_d').forEach((defEl) => {
+        if (defEl.querySelector('.def, .ddef_d')) return;
+        // the colon introduces the examples
+        const text = h.cleanText(defEl).replace(/\s*:$/, '');
+        if (text.length < 3) return;
+        const entry = entryOf(defEl);
+        results.push({ kind: 'meaning', text, tags: [], ...entry, anchor: defEl });
 
         // examples that belong to this definition
-        const scope = blockEl || defEl.parentElement || defEl;
+        const scope = defEl.closest('.ddef_block, .def-block') || defEl.parentElement;
         scope.querySelectorAll('.eg, .degb').forEach((eg) => {
+          if (seenExamples.has(eg) || eg.querySelector('.eg, .degb')) return;
+          seenExamples.add(eg);
           const sentence = h.cleanText(eg);
-          if (!sentence || sentence.length < 12) return;
-          const exKey = 'ex|' + sentence.toLowerCase();
-          if (seenExamples.has(exKey)) return;
-          seenExamples.add(exKey);
-          const target =
-            (eg.querySelector('b, strong') || {}).textContent || h.findWordIn(sentence, head);
-          const clozeText = h.buildCloze(sentence, target, head);
-          if (!clozeText) return;
+          if (sentence.length < 12) return;
           results.push({
             kind: 'example',
-            text: clozeText,
-            extra: text,
+            text: h.buildCloze(sentence, h.findWordIn(sentence, entry.word), entry.word),
+            extra: '',
+            intro: text,
             tags: [],
-            word: head,
-            pos: pos.trim(),
+            word: entry.word,
+            pos: entry.pos,
             anchor: eg
           });
         });
-      };
+      });
 
-      if (defBlocks.length) {
-        defBlocks.forEach((blockEl) => {
-          const defEl = blockEl.querySelector('.def, .ddef_d') || blockEl;
-          handleDef(defEl, blockEl);
+      // related words; links to whole topics are not entries
+      boxes.forEach((box) => {
+        const { word } = entryOf(box);
+        [...box.querySelectorAll('a[href]')].filter(isEntryLink).forEach((a) => {
+          const copy = a.cloneNode(true);
+          copy.querySelectorAll('.pos, .dpos').forEach((x) => x.remove());
+          const text = cleanInline(copy.textContent);
+          if (!text || text.toLowerCase() === word.toLowerCase()) return;
+          results.push({ kind: 'synonym', text, tags: [], word, anchor: a });
         });
-      } else {
-        blocks.forEach((b) => handleDef(b.defEl, null));
-      }
+      });
 
       return { word: pageWord, langs, results };
     }

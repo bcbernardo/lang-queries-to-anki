@@ -82,6 +82,13 @@
     return !before && !after;
   }
 
+  /** Index of `word` in `sentence` as a whole word ("art", not in "party"). */
+  function indexOfWord(sentence, word) {
+    let i = sentence.indexOf(word);
+    while (i >= 0 && !isWordAt(sentence, i, word.length)) i = sentence.indexOf(word, i + 1);
+    return i;
+  }
+
   /** Find an occurrence of `word` (tolerating simple inflections) in `sentence`. */
   function findWordIn(sentence, word) {
     if (!sentence || !word) return null;
@@ -89,18 +96,19 @@
     if (w.length < 2) return null;
     const lc = sentence.toLowerCase();
     const wl = w.toLowerCase();
-    let i = lc.indexOf(wl);
-    if (i >= 0 && isWordAt(lc, i, wl.length)) return sentence.substr(i, w.length);
+    const i = indexOfWord(lc, wl);
+    if (i >= 0) return sentence.substr(i, w.length);
 
     const forms = [
       w + 's', w + 'es', w + 'ed', w + 'd', w + 'ing',
+      w + w.slice(-1) + 'ing', w + w.slice(-1) + 'ed', // running, stopped
       w.replace(/y$/i, 'ies'), w.replace(/e$/i, 'ing'),
       w.replace(/([^aeiou])\1$/i, '$1' + 'ing'), w + 'ly'
     ];
     for (const f of forms) {
       const fl = f.toLowerCase();
-      let j = lc.indexOf(fl);
-      if (j >= 0 && isWordAt(lc, j, fl.length)) return sentence.substr(j, f.length);
+      const j = indexOfWord(lc, fl);
+      if (j >= 0) return sentence.substr(j, f.length);
     }
     // stem prefix fallback (min 4 chars) for irregular / unknown inflections
     const stem = wl.slice(0, Math.max(4, wl.length - 2));
@@ -132,7 +140,8 @@
     sentence = String(sentence || '').trim();
     if (!sentence) return null;
     if (target) {
-      const i = at >= 0 ? at : sentence.indexOf(target);
+      const whole = indexOfWord(sentence, target);
+      const i = at >= 0 ? at : whole >= 0 ? whole : sentence.indexOf(target);
       if (i >= 0) return clozeSpans(sentence, [{ start: i, end: i + target.length }]);
     }
     if (fallbackWord) {

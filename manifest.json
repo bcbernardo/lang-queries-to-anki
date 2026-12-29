@@ -25,7 +25,7 @@
     "*://*.linguee.ru/*",
     "*://*.linguee.com.br/*",
     "*://*.thesaurus.com/*",
-    "*://*.cambridge.org/*"
+    "*://dictionary.cambridge.org/*"
   ],
   "background": {
     "service_worker": "background/service-worker.js"
@@ -64,7 +64,7 @@
         "*://*.linguee.ru/*",
         "*://*.linguee.com.br/*",
         "*://*.thesaurus.com/*",
-        "*://*.cambridge.org/*"
+        "*://dictionary.cambridge.org/*"
       ],
       "js": [
         "common/defaults.js",

@@ -219,8 +219,8 @@ async function openPage(profile, url = 'https://www.linguee.com/english-spanish/
   // Cambridge meanings under different headwords, grouped into one card
   anki.notes.clear();
   const camUrl = 'https://dictionary.cambridge.org/dictionary/english/happy';
-  const cam = `<html><body><div class="entry"><span class="hw">happy</span><div class="def-block" id="m1"><div class="def">feeling pleasure</div></div></div>
-    <div class="entry"><span class="hw">happy hour</span><div class="def-block" id="m2"><div class="def">a time of cheap drinks</div></div></div></body></html>`;
+  const cam = `<html><body><div class="entry"><span class="hw">happy</span><div class="def-block"><div class="def" id="m1">feeling pleasure</div></div></div>
+    <div class="entry"><span class="hw">happy hour</span><div class="def-block"><div class="def" id="m2">a time of cheap drinks</div></div></div></body></html>`;
   page = await openPage(A, camUrl, cam);
   page.click('m1'); page.click('m2');
   await page.add();
